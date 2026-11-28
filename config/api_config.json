@@ -1,0 +1,50 @@
+{
+  "open_meteo": {
+    "forecast_url": "https://api.open-meteo.com/v1/forecast",
+    "archive_url": "https://archive-api.open-meteo.com/v1/archive",
+    "models": "best_match",
+    "current_params": [
+      "temperature_2m", "relative_humidity_2m", "pressure_msl",
+      "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
+      "precipitation", "rain", "cape", "lifted_index",
+      "convective_inhibition", "cloud_cover", "dew_point_2m", "weather_code"
+    ],
+    "hourly_params": [
+      "temperature_2m", "relative_humidity_2m", "dew_point_2m", "pressure_msl",
+      "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
+      "precipitation", "cape", "lifted_index",
+      "convective_inhibition", "cloud_cover", "weather_code",
+      "wind_speed_500hPa", "wind_direction_500hPa",
+      "temperature_500hPa", "temperature_850hPa"
+    ],
+    "timezone": "Europe/Warsaw",
+    "forecast_hours": 5,
+    "max_retries": 3,
+    "free_daily_limit": 10000,
+    "supports_multi_location": true
+  },
+  "imgw": {
+    "meteo_url": "https://danepubliczne.imgw.pl/api/data/meteo",
+    "synop_url": "https://danepubliczne.imgw.pl/api/data/synop",
+    "warnings_url": "https://danepubliczne.imgw.pl/api/data/warningsmeteo"
+  },
+  "ml_service": {
+    "predict_url": "http://localhost:8000/predict",
+    "explain_url": "http://localhost:8000/explain",
+    "health_url": "http://localhost:8000/health"
+  },
+  "notifications": {
+    "enabled": true,
+    "cooldown_minutes": 60,
+    "min_level": "ORANGE",
+    "webhook_url": "",
+    "telegram_bot_token": "",
+    "telegram_chat_id": ""
+  },
+  "database": {
+    "default_server": "(localdb)\\Nowcasting",
+    "database": "Nowcasting",
+    "driver": "ODBC Driver 17 for SQL Server",
+    "trusted_connection": true
+  }
+}

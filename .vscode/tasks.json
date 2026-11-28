@@ -1,0 +1,44 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Install requirements",
+      "type": "shell",
+      "command": "python -m pip install -r requirements.txt",
+      "problemMatcher": []
+    },
+    {
+      "label": "Deploy DB + 280 locations",
+      "type": "shell",
+      "command": "python database/deploy_database.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "Train model v1",
+      "type": "shell",
+      "command": "python train_model.py && python verification.py",
+      "options": { "cwd": "${workspaceFolder}/ml_training" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Fetch IMGW 2024 + Train v2_real",
+      "type": "shell",
+      "command": "python fetch_imgw_history.py --years 2024 --load-dw && python fetch_openmeteo_history.py --year 2024 --max-stations 10 && python train_real_model.py",
+      "options": { "cwd": "${workspaceFolder}/ml_training" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run pytest",
+      "type": "shell",
+      "command": "python -m pytest -v",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Docker Compose Up",
+      "type": "shell",
+      "command": "docker compose up -d --build",
+      "problemMatcher": []
+    }
+  ]
+}

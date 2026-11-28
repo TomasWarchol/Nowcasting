@@ -1,0 +1,99 @@
+<svg viewBox="0 0 1120 660" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <rect x="0" y="0" width="1120" height="660" fill="#ffffff"/>
+  <text x="560" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#1a2230">Hurtownia Nowcasting — schemat gwiazdy (DW)</text>
+  <text x="560" y="56" text-anchor="middle" font-size="13" fill="#6b7686">3 wymiary (Dim) · 3 tabele faktów (Fact) · klucze obce: fakty → wymiary</text>
+
+  <!-- legenda -->
+  <rect x="40" y="72" width="16" height="16" rx="3" fill="#2f6fb0"/>
+  <text x="62" y="85" font-size="13" fill="#333">wymiar (Dim)</text>
+  <rect x="170" y="72" width="16" height="16" rx="3" fill="#c76a2b"/>
+  <text x="192" y="85" font-size="13" fill="#333">tabela faktów (Fact)</text>
+
+  <!-- linie FK (rysowane pod tabelami) -->
+  <g stroke="#9aa6b5" stroke-width="1.4" opacity="0.55">
+    <!-- Lokalizacja -> fakty -->
+    <line x1="185" y1="242" x2="185" y2="446"/>
+    <line x1="205" y1="242" x2="545" y2="446"/>
+    <line x1="225" y1="242" x2="905" y2="446"/>
+    <!-- Kategorie -> fakty (Predykcje, Zjawiska) -->
+    <line x1="555" y1="242" x2="560" y2="446"/>
+    <line x1="580" y1="242" x2="925" y2="446"/>
+    <!-- Czas -> fakty -->
+    <line x1="895" y1="242" x2="215" y2="446"/>
+    <line x1="915" y1="242" x2="575" y2="446"/>
+    <line x1="935" y1="242" x2="935" y2="446"/>
+  </g>
+
+  <!-- ===== WYMIARY (góra) ===== -->
+  <!-- Dim_Lokalizacja -->
+  <g>
+    <rect x="40" y="102" width="320" height="140" rx="8" fill="#ffffff" stroke="#2f6fb0" stroke-width="1.5"/>
+    <rect x="40" y="102" width="320" height="30" rx="8" fill="#2f6fb0"/>
+    <rect x="40" y="120" width="320" height="12" fill="#2f6fb0"/>
+    <text x="52" y="122" font-size="15" font-weight="700" fill="#fff">Dim_Lokalizacja</text>
+    <text x="52" y="156" font-size="13" font-weight="700" fill="#1a2230">PK  LocationID</text>
+    <text x="52" y="178" font-size="13" fill="#333">Latitude, Longitude</text>
+    <text x="52" y="200" font-size="13" fill="#333">CityName, Voivodeship</text>
+    <text x="52" y="222" font-size="13" fill="#333">GeoPoint (GEOGRAPHY)</text>
+  </g>
+  <!-- Dim_Kategorie_Zjawisk -->
+  <g>
+    <rect x="400" y="102" width="320" height="140" rx="8" fill="#ffffff" stroke="#2f6fb0" stroke-width="1.5"/>
+    <rect x="400" y="102" width="320" height="30" rx="8" fill="#2f6fb0"/>
+    <rect x="400" y="120" width="320" height="12" fill="#2f6fb0"/>
+    <text x="412" y="122" font-size="15" font-weight="700" fill="#fff">Dim_Kategorie_Zjawisk</text>
+    <text x="412" y="156" font-size="13" font-weight="700" fill="#1a2230">PK  CategoryID</text>
+    <text x="412" y="178" font-size="13" fill="#333">CategoryName</text>
+    <text x="412" y="200" font-size="13" fill="#333">Threshold Yellow/Orange/Red</text>
+    <text x="412" y="222" font-size="12" fill="#6b7686">(słownik: 5 zjawisk)</text>
+  </g>
+  <!-- Dim_Czas -->
+  <g>
+    <rect x="760" y="102" width="320" height="140" rx="8" fill="#ffffff" stroke="#2f6fb0" stroke-width="1.5"/>
+    <rect x="760" y="102" width="320" height="30" rx="8" fill="#2f6fb0"/>
+    <rect x="760" y="120" width="320" height="12" fill="#2f6fb0"/>
+    <text x="772" y="122" font-size="15" font-weight="700" fill="#fff">Dim_Czas</text>
+    <text x="772" y="156" font-size="13" font-weight="700" fill="#1a2230">PK  TimeKey</text>
+    <text x="772" y="178" font-size="13" fill="#333">FullDateTime</text>
+    <text x="772" y="200" font-size="13" fill="#333">Year, Month, Hour</text>
+    <text x="772" y="222" font-size="13" fill="#333">Season, IsWeekend</text>
+  </g>
+
+  <!-- ===== FAKTY (dół) ===== -->
+  <!-- Fact_Pomiary_API -->
+  <g>
+    <rect x="40" y="446" width="320" height="164" rx="8" fill="#fff7f1" stroke="#c76a2b" stroke-width="1.5"/>
+    <rect x="40" y="446" width="320" height="30" rx="8" fill="#c76a2b"/>
+    <rect x="40" y="464" width="320" height="12" fill="#c76a2b"/>
+    <text x="52" y="466" font-size="15" font-weight="700" fill="#fff">Fact_Pomiary_API</text>
+    <text x="52" y="500" font-size="13" font-weight="700" fill="#1a2230">PK  MeasurementID</text>
+    <text x="52" y="522" font-size="13" fill="#b0561f">FK  LocationID, TimeKey</text>
+    <text x="52" y="544" font-size="13" fill="#333">CAPE_Jkg, Temperature_C</text>
+    <text x="52" y="566" font-size="13" fill="#333">WindGusts, Precipitation…</text>
+    <text x="52" y="590" font-size="12" fill="#6b7686">(pomiary z API)</text>
+  </g>
+  <!-- Fact_Predykcje_Modelu -->
+  <g>
+    <rect x="400" y="446" width="320" height="164" rx="8" fill="#fff7f1" stroke="#c0392b" stroke-width="2"/>
+    <rect x="400" y="446" width="320" height="30" rx="8" fill="#c0392b"/>
+    <rect x="400" y="464" width="320" height="12" fill="#c0392b"/>
+    <text x="412" y="466" font-size="15" font-weight="700" fill="#fff">Fact_Predykcje_Modelu ★</text>
+    <text x="412" y="500" font-size="13" font-weight="700" fill="#1a2230">PK  PredictionID</text>
+    <text x="412" y="522" font-size="13" fill="#b0561f">FK  LocationID, CategoryID, TimeKey</text>
+    <text x="412" y="544" font-size="13" fill="#333">Probability_Pct</text>
+    <text x="412" y="566" font-size="13" fill="#333">AlertLevel, ForecastPeriod</text>
+    <text x="412" y="590" font-size="12" fill="#6b7686">(główna tabela nowcastingu)</text>
+  </g>
+  <!-- Fact_Zjawiska_Historyczne -->
+  <g>
+    <rect x="760" y="446" width="320" height="164" rx="8" fill="#fff7f1" stroke="#c76a2b" stroke-width="1.5"/>
+    <rect x="760" y="446" width="320" height="30" rx="8" fill="#c76a2b"/>
+    <rect x="760" y="464" width="320" height="12" fill="#c76a2b"/>
+    <text x="772" y="466" font-size="15" font-weight="700" fill="#fff">Fact_Zjawiska_Historyczne</text>
+    <text x="772" y="500" font-size="13" font-weight="700" fill="#1a2230">PK  HistoricalEventID</text>
+    <text x="772" y="522" font-size="13" fill="#b0561f">FK  LocationID, CategoryID, TimeKey</text>
+    <text x="772" y="544" font-size="13" fill="#333">Intensity, DurationMinutes</text>
+    <text x="772" y="566" font-size="13" fill="#333">SourceDatabase (ESWD/IMGW)</text>
+    <text x="772" y="590" font-size="12" fill="#6b7686">(ground truth / etykiety)</text>
+  </g>
+</svg>

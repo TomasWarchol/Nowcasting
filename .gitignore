@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+
+# Modele / dane
+ml_service/models/*.pkl
+*.parquet
+*.netcdf
+*.grib2
+data/
+
+# IDE
+.vs/
+.vscode/*.log
+*.user
+
+# SQL Server / LocalDB
+*.mdf
+*.ldf
+
+# Power BI temp
+*.pbix.tmp
+
+# Wygenerowany eksport danych mapy (regenerowalny: dashboard/export_data.py)
+dashboard/data/*.json
+
+# PyInstaller — artefakty budowy (exe w dist/ zostaje w repo)
+launcher/build/
+launcher/*.spec
+
+# Paczka dystrybucyjna (generowana przez package_release.ps1, gotowa do ZIP)
+release/
+
+# Samodzielny exe + artefakty budowy (generowane przez standalone/build.ps1)
+/Nowcasting.exe
+standalone/build/
+standalone/dist/
+standalone/data/
+standalone/index.html
+standalone/*.spec
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Sekrety, dane treningowe i logi runtime
+.env
+ml_training/real_data/
+etl/alerts_log.jsonl

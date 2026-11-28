@@ -1,0 +1,101 @@
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  db_init:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    environment:
+      NOWCASTING_DB_SERVER: "db,1433"
+      NOWCASTING_DB_NAME: "${NOWCASTING_DB_NAME:-Nowcasting}"
+      NOWCASTING_DB_DRIVER: "ODBC Driver 18 for SQL Server"
+      NOWCASTING_DB_USER: "sa"
+      NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "database/deploy_database.py"]
+    restart: "no"
+
+  ml_service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ml
+    environment:
+      NOWCASTING_MODEL_VERSION: "${NOWCASTING_MODEL_VERSION:-v1}"
+    volumes:
+      - ./ml_service/models:/app/ml_service/models:ro
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  etl_worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    environment:
+      NOWCASTING_DB_SERVER: "db,1433"
+      NOWCASTING_DB_NAME: "${NOWCASTING_DB_NAME:-Nowcasting}"
+      NOWCASTING_DB_DRIVER: "ODBC Driver 18 for SQL Server"
+      NOWCASTING_DB_USER: "sa"
+      NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
+      NOWCASTING_ML_URL: "http://ml_service:8000"
+      NOWCASTING_WEBHOOK_URL: "${NOWCASTING_WEBHOOK_URL:-}"
+      NOWCASTING_TELEGRAM_BOT_TOKEN: "${NOWCASTING_TELEGRAM_BOT_TOKEN:-}"
+      NOWCASTING_TELEGRAM_CHAT_ID: "${NOWCASTING_TELEGRAM_CHAT_ID:-}"
+    depends_on:
+      db_init:
+        condition: service_completed_successfully
+      ml_service:
+        condition: service_healthy
+    command: ["python", "etl/run_pipeline.py", "--wait-db", "--loop", "--interval", "${NOWCASTING_ETL_INTERVAL:-900}"]
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    environment:
+      NOWCASTING_DB_SERVER: "db,1433"
+      NOWCASTING_DB_NAME: "${NOWCASTING_DB_NAME:-Nowcasting}"
+      NOWCASTING_DB_DRIVER: "ODBC Driver 18 for SQL Server"
+      NOWCASTING_DB_USER: "sa"
+      NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
+      NOWCASTING_ML_URL: "http://ml_service:8000"
+    depends_on:
+      db_init:
+        condition: service_completed_successfully
+      ml_service:
+        condition: service_healthy
+    ports:
+      - "8050:8050"
+    command: ["uvicorn", "server:app", "--app-dir", "dashboard", "--host", "0.0.0.0", "--port", "8050"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8050/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  mssql_data:

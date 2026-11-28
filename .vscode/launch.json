@@ -1,0 +1,50 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Nowcasting: Uruchom caly system (start.py)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/start.py",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Nowcasting: Uruchom z cyklicznym ETL (--loop)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/start.py",
+      "args": ["--loop", "--interval", "900"],
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Dashboard (FastAPI :8050)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/dashboard/server.py",
+      "cwd": "${workspaceFolder}/dashboard",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "ML Service (FastAPI :8000)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["main:app", "--host", "127.0.0.1", "--port", "8000", "--reload"],
+      "cwd": "${workspaceFolder}/ml_service",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "ETL: Pojedynczy cykl (Open-Meteo + IMGW)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/etl/run_pipeline.py",
+      "cwd": "${workspaceFolder}/etl",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ]
+}

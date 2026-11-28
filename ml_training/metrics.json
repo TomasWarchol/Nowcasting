@@ -1,0 +1,186 @@
+{
+  "model_version": "v1",
+  "n_samples": 40000,
+  "split": {
+    "train": 28000,
+    "val": 6000,
+    "test": 6000
+  },
+  "macro": {
+    "+0h": {
+      "roc_auc": 0.8729,
+      "f1": 0.2292,
+      "precision": 0.5365,
+      "recall": 0.1644
+    },
+    "+1h": {
+      "roc_auc": 0.7993,
+      "f1": 0.1669,
+      "precision": 0.5256,
+      "recall": 0.1093
+    },
+    "+2h": {
+      "roc_auc": 0.7093,
+      "f1": 0.1035,
+      "precision": 0.64,
+      "recall": 0.0612
+    },
+    "+3h": {
+      "roc_auc": 0.6237,
+      "f1": 0.0532,
+      "precision": 0.5612,
+      "recall": 0.0288
+    }
+  },
+  "inference_ms_batch1000_5cat": 109.5,
+  "per_label": {
+    "+0h": {
+      "heavy_rain": {
+        "roc_auc": 0.7735,
+        "f1": 0.0862,
+        "precision": 0.6818,
+        "recall": 0.046,
+        "positives_test": 326
+      },
+      "hail": {
+        "roc_auc": 0.9232,
+        "f1": 0.5108,
+        "precision": 0.6975,
+        "recall": 0.4029,
+        "positives_test": 206
+      },
+      "thunderstorm": {
+        "roc_auc": 0.8912,
+        "f1": 0.4234,
+        "precision": 0.703,
+        "recall": 0.3029,
+        "positives_test": 383
+      },
+      "hurricane_wind": {
+        "roc_auc": 0.8151,
+        "f1": 0.1257,
+        "precision": 0.6,
+        "recall": 0.0702,
+        "positives_test": 171
+      },
+      "tornado": {
+        "roc_auc": 0.9617,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "positives_test": 19
+      }
+    },
+    "+1h": {
+      "heavy_rain": {
+        "roc_auc": 0.7261,
+        "f1": 0.0375,
+        "precision": 0.7692,
+        "recall": 0.0192,
+        "positives_test": 520
+      },
+      "hail": {
+        "roc_auc": 0.8564,
+        "f1": 0.4051,
+        "precision": 0.8247,
+        "recall": 0.2685,
+        "positives_test": 298
+      },
+      "thunderstorm": {
+        "roc_auc": 0.8456,
+        "f1": 0.386,
+        "precision": 0.7841,
+        "recall": 0.256,
+        "positives_test": 539
+      },
+      "hurricane_wind": {
+        "roc_auc": 0.7466,
+        "f1": 0.006,
+        "precision": 0.25,
+        "recall": 0.003,
+        "positives_test": 331
+      },
+      "tornado": {
+        "roc_auc": 0.8217,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "positives_test": 71
+      }
+    },
+    "+2h": {
+      "heavy_rain": {
+        "roc_auc": 0.6263,
+        "f1": 0.0221,
+        "precision": 0.4167,
+        "recall": 0.0113,
+        "positives_test": 882
+      },
+      "hail": {
+        "roc_auc": 0.7752,
+        "f1": 0.2391,
+        "precision": 0.77,
+        "recall": 0.1415,
+        "positives_test": 544
+      },
+      "thunderstorm": {
+        "roc_auc": 0.7211,
+        "f1": 0.2366,
+        "precision": 0.68,
+        "recall": 0.1432,
+        "positives_test": 831
+      },
+      "hurricane_wind": {
+        "roc_auc": 0.6671,
+        "f1": 0.0064,
+        "precision": 0.3333,
+        "recall": 0.0032,
+        "positives_test": 621
+      },
+      "tornado": {
+        "roc_auc": 0.7566,
+        "f1": 0.0132,
+        "precision": 1.0,
+        "recall": 0.0067,
+        "positives_test": 150
+      }
+    },
+    "+3h": {
+      "heavy_rain": {
+        "roc_auc": 0.5979,
+        "f1": 0.0228,
+        "precision": 0.5926,
+        "recall": 0.0116,
+        "positives_test": 1379
+      },
+      "hail": {
+        "roc_auc": 0.6629,
+        "f1": 0.1024,
+        "precision": 0.8033,
+        "recall": 0.0547,
+        "positives_test": 896
+      },
+      "thunderstorm": {
+        "roc_auc": 0.644,
+        "f1": 0.128,
+        "precision": 0.6324,
+        "recall": 0.0712,
+        "positives_test": 1208
+      },
+      "hurricane_wind": {
+        "roc_auc": 0.6107,
+        "f1": 0.0127,
+        "precision": 0.7778,
+        "recall": 0.0064,
+        "positives_test": 1096
+      },
+      "tornado": {
+        "roc_auc": 0.6029,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "positives_test": 434
+      }
+    }
+  }
+}

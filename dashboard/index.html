@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nowcasting — Centrum Ostrzeżeń Pogodowych</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<style>
+  :root { --bg:#0f1419; --panel:#1a2230; --txt:#e6edf3; --muted:#8b97a7; --line:#2a3445; --accent:#2f81f7; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:Segoe UI,system-ui,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:10px 18px; background:var(--panel); border-bottom:1px solid var(--line);
+           display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .upd { color:var(--muted); font-size:12px; margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .pill { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; }
+  .pill-live { background:#163826; color:#3fb950; border:1px solid #2ea04366; }
+  .pill-warn { background:#3b260b; color:#ffab40; border:1px solid #ff851b66; }
+  .btn-refresh { background:#222c3c; color:var(--txt); border:1px solid var(--line); border-radius:6px;
+                 padding:4px 10px; font-size:12px; cursor:pointer; }
+  .btn-refresh:hover { border-color:var(--accent); color:#fff; }
+  .btn-refresh:disabled { opacity:.55; cursor:wait; }
+  .model-sel { background:#222c3c; color:var(--txt); border:1px solid var(--line); border-radius:6px;
+               padding:4px 8px; font-size:12px; cursor:pointer; }
+  .layout { display:flex; height:calc(100vh - 51px); }
+  .mapwrap { flex:1; position:relative; }
+  #map { position:absolute; inset:0; }
+  .side { width:380px; background:var(--panel); border-left:1px solid var(--line); padding:14px; overflow-y:auto; }
+  .ctl-label { font-size:11px; text-transform:uppercase; color:var(--muted); letter-spacing:.5px; margin:0 0 5px; }
+  .filters { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px; }
+  .filters input, .filters select { width:100%; background:#222c3c; color:var(--txt); border:1px solid var(--line);
+                                    border-radius:6px; padding:6px 8px; font-size:12px; outline:none; }
+  .filters input:focus, .filters select:focus { border-color:var(--accent); }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .seg button { background:#222c3c; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-size:12px; cursor:pointer; }
+  .seg button.active { background:var(--accent); border-color:var(--accent); font-weight:600; }
+  .toggles { display:flex; flex-direction:column; gap:7px; margin-bottom:12px; }
+  .toggles label { display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+  .kpi { background:#222c3c; border:1px solid var(--line); border-radius:8px; padding:9px; }
+  .kpi .v { font-size:20px; font-weight:700; }
+  .kpi .l { font-size:11px; color:var(--muted); }
+  .ext-bar { background:#151d29; border:1px solid var(--line); border-radius:8px; padding:8px 10px;
+             margin-bottom:12px; font-size:11.5px; display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; }
+  .ext-bar span b { color:var(--txt); }
+  .legend { font-size:12px; margin-bottom:12px; }
+  .legend .row { display:flex; align-items:center; gap:8px; margin:3px 0; }
+  .legend .dot { width:13px; height:13px; border-radius:50%; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  .badge { padding:1px 7px; border-radius:10px; font-size:11px; font-weight:600; color:#0f1419; }
+  details { margin-bottom:12px; } summary { cursor:pointer; font-size:11px; text-transform:uppercase; color:var(--muted); letter-spacing:.5px; }
+  .vtab td.s { font-variant-numeric:tabular-nums; }
+  .obs-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
+  .obs-card { background:#222c3c; border:1px solid var(--line); border-radius:6px; padding:6px 8px; }
+  .obs-card .ol { font-size:10px; color:var(--muted); text-transform:uppercase; }
+  .obs-card .ov { font-size:13px; font-weight:600; margin-top:2px; }
+  .hist-box { background:#151d29; border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin-top:8px; }
+  .warn-item { background:#2a2216; border:1px solid #ff851b55; border-radius:6px; padding:8px; margin-top:6px; font-size:12px; }
+  .warn-item b { color:#ffdc00; }
+  .leaflet-popup-content { font-size:13px; min-width:225px; } .pp b { display:block; margin-bottom:4px; }
+  .pp .pr { display:flex; justify-content:space-between; gap:14px; }
+  .pp .obs-sep { border-top:1px solid #ddd; margin:6px 0; padding-top:5px; font-size:11.5px; color:#333; }
+  .dark-tiles .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.8); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌩️ Nowcasting — Centrum Ostrzeżeń Pogodowych (Polska)</h1>
+  <span class="upd" id="upd">—</span>
+  <select class="model-sel" id="modelSel" title="Aktywny model ML"></select>
+  <button class="btn-refresh" id="refreshBtn" title="Pobierz swieze dane z Open-Meteo i IMGW">🔄 Odśwież dane</button>
+</header>
+<div class="layout">
+  <div class="mapwrap">
+    <div id="map"></div>
+  </div>
+  <aside class="side">
+    <p class="ctl-label">Szukaj / Filtruj region</p>
+    <div class="filters">
+      <input id="citySearch" list="cityList" placeholder="Szukaj miasta…" />
+      <datalist id="cityList"></datalist>
+      <select id="voivFilter"><option value="">Wszystkie woj.</option></select>
+    </div>
+
+    <p class="ctl-label">Zjawisko</p>
+    <div class="seg" id="catSeg"></div>
+
+    <p class="ctl-label">Okres prognozy</p>
+    <div class="seg" id="horSeg">
+      <button data-h="+0h" class="active">Teraz</button>
+      <button data-h="+1h">+1h</button>
+      <button data-h="+2h">+2h</button>
+      <button data-h="+3h">+3h</button>
+    </div>
+
+    <p class="ctl-label">Warstwy</p>
+    <div class="toggles">
+      <label><input type="checkbox" id="precipChk" checked> ☁️ Prognoza opadów (model NWP, per obszar)</label>
+      <div id="precipCaption" style="font-size:11px;color:var(--muted);margin-left:24px">pole zmienia się z okresem prognozy — każdy obszar niezależnie</div>
+      <label><input type="checkbox" id="radarChk"> 🌧️ Radar opadów (RainViewer — obserwacja „teraz")</label>
+      <label><input type="checkbox" id="histChk"> 📍 Zjawiska historyczne 2024 (IMGW)</label>
+      <div id="histCaption" style="font-size:11px;color:var(--muted);margin-left:24px;display:none"></div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="kpiAlerts">0</div><div class="l">Aktywne ostrzeżenia</div></div>
+      <div class="kpi"><div class="v" id="kpiMax">0%</div><div class="l">Maks. prawdopodob.</div></div>
+      <div class="kpi" style="grid-column:1/3"><div class="v" id="kpiCity" style="font-size:15px">—</div><div class="l">Najbardziej zagrożony region</div></div>
+    </div>
+
+    <div class="ext-bar" id="summaryBar">
+      <span style="color:var(--muted)">Ekstrema PL: ładowanie…</span>
+    </div>
+
+    <div class="legend">
+      <p class="ctl-label">Skala alertów (<span id="legendCat">Burza</span>)</p>
+      <div class="row"><span class="dot" style="background:#2ECC40"></span> <span id="legGreen">0–30% — brak zagrożenia (GREEN)</span></div>
+      <div class="row"><span class="dot" style="background:#FFDC00"></span> <span id="legYellow">30–60% — niskie / umiarkowane (YELLOW)</span></div>
+      <div class="row"><span class="dot" style="background:#FF851B"></span> <span id="legOrange">60–80% — wysokie (ORANGE)</span></div>
+      <div class="row"><span class="dot" style="background:#FF4136"></span> <span id="legRed">80–100% — bardzo wysokie (RED)</span></div>
+    </div>
+
+    <p class="ctl-label">Aktywne ostrzeżenia (top 10)</p>
+    <table><thead><tr><th>Region</th><th>P(%)</th><th>Alert</th></tr></thead><tbody id="alertRows"></tbody></table>
+
+    <details open style="margin-top:14px">
+      <summary>📡 Warunki bieżące (realne dane)</summary>
+      <div id="obsBox" style="margin-top:6px;font-size:12px;color:var(--muted)">
+        Kliknij region na mapie lub wybierz z wyszukiwarki.
+      </div>
+      <div id="histBox" class="hist-box" style="display:none"></div>
+    </details>
+
+    <details open style="margin-top:14px">
+      <summary>⚠️ Oficjalne ostrzeżenia IMGW-PIB</summary>
+      <div id="imgwWarnBox" style="margin-top:6px;font-size:12px;color:var(--muted)">
+        Ładowanie ostrzeżeń IMGW…
+      </div>
+    </details>
+
+    <details open style="margin-top:14px">
+      <summary>🧠 Dlaczego? (wyjaśnialność SHAP)</summary>
+      <div id="explainBox" style="margin-top:8px;font-size:12px;color:var(--muted)">
+        Kliknij region na mapie, aby zobaczyć, które parametry napędzają alert.
+      </div>
+    </details>
+
+    <details open style="margin-top:14px">
+      <summary>📊 Walidacja meteorologiczna modelu</summary>
+      <div class="seg" id="verifModelSeg" style="margin-top:8px;margin-bottom:6px">
+        <button data-m="v1" class="active">Model v1</button>
+        <button data-m="real_model">Model v2_real (IMGW 2024)</button>
+      </div>
+      <table class="vtab" style="margin-top:4px"><thead>
+        <tr><th>Zjawisko</th><th>CSI</th><th>POD</th><th>FAR</th><th>BSS</th></tr></thead>
+        <tbody id="verifRows"></tbody></table>
+      <div id="dwTruthBox" style="font-size:11px;color:var(--muted);margin-top:6px"></div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">
+        CSI – Critical Success Index · POD – trafialność · FAR – fałszywe alarmy · BSS – skill vs klimatologia (&gt;0 = lepiej)
+      </div>
+    </details>
+  </aside>
+</div>
+
+<script>
+const CATS = [["thunderstorm","Burza"],["heavy_rain","Intensywny deszcz"],["hail","Grad"],
+              ["hurricane_wind","Porywisty wiatr"],["tornado","Tornado"]];
+const CAT_PL = Object.fromEntries(CATS);
+const ALERT_COLOR = { GREEN:"#2ECC40", YELLOW:"#FFDC00", ORANGE:"#FF851B", RED:"#FF4136" };
+const DEFAULT_THRESH = {
+  thunderstorm:{yellow:30,orange:60,red:80}, heavy_rain:{yellow:30,orange:60,red:80},
+  hail:{yellow:30,orange:60,red:80}, hurricane_wind:{yellow:30,orange:60,red:80},
+  tornado:{yellow:10,orange:30,red:50}
+};
+let state = { cat:"thunderstorm", hor:"+0h", voiv:"", live:null, selectedLoc:null, verifModel:"v1", verifData:null };
+let markersById = new Map();
+
+const map = L.map("map",{zoomControl:true, preferCanvas:true}).setView([52.05,19.1],6);
+document.getElementById("map").classList.add("dark-tiles");
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {attribution:"© OpenStreetMap contributors", maxZoom:11}).addTo(map);
+const predLayer = L.layerGroup().addTo(map);
+const histLayer = L.layerGroup();
+
+function alertColor(alert, prob){
+  if(alert && ALERT_COLOR[alert]) return ALERT_COLOR[alert];
+  const t=(state.live?.thresholds?.[state.cat])||DEFAULT_THRESH[state.cat];
+  return prob>=t.red?"#FF4136":prob>=t.orange?"#FF851B":prob>=t.yellow?"#FFDC00":"#2ECC40";
+}
+function radius(p){ return 4.5 + Math.min(p, 100)/100*10; }
+function fmt(v, unit=""){ return v===null||v===undefined?"—":`${v}${unit}`; }
+
+function updateLegend(){
+  const t=(state.live?.thresholds?.[state.cat])||DEFAULT_THRESH[state.cat];
+  document.getElementById("legendCat").textContent=CAT_PL[state.cat]||state.cat;
+  document.getElementById("legGreen").textContent=`0–${t.yellow}% — brak zagrożenia (GREEN)`;
+  document.getElementById("legYellow").textContent=`${t.yellow}–${t.orange}% — niskie / umiarkowane (YELLOW)`;
+  document.getElementById("legOrange").textContent=`${t.orange}–${t.red}% — wysokie (ORANGE)`;
+  document.getElementById("legRed").textContent=`${t.red}–100% — bardzo wysokie (RED)`;
+}
+
+/* ---------- kontrolki i filtry ---------- */
+function populateFilters(){
+  if(!state.live) return;
+  const dl=document.getElementById("cityList");
+  const sorted=[...state.live.locations].sort((a,b)=>a.city.localeCompare(b.city,"pl"));
+  dl.innerHTML=sorted.map(l=>`<option value="${l.city}">`).join("");
+
+  const sel=document.getElementById("voivFilter");
+  const prev=sel.value;
+  const voivs=state.live.summary?.voivodeships || [...new Set(sorted.map(l=>l.voivodeship).filter(Boolean))].sort();
+  sel.innerHTML=`<option value="">Wszystkie woj. (${sorted.length})</option>` +
+    voivs.map(v=>`<option value="${v}">${v}</option>`).join("");
+  sel.value=voivs.includes(prev)?prev:"";
+}
+
+function selectLocation(loc, fly=false){
+  state.selectedLoc=loc;
+  renderObsPanel(loc);
+  loadHistory(loc);
+  explainCity(loc);
+  if(fly){
+    map.flyTo([loc.lat, loc.lon], 9, {duration:0.6});
+    const mk=markersById.get(loc.location_id);
+    if(mk) mk.openPopup();
+  }
+}
+
+function build(){
+  const seg=document.getElementById("catSeg"); seg.innerHTML="";
+  CATS.forEach(([id,label])=>{ const b=document.createElement("button");
+    b.textContent=label; b.dataset.cat=id; if(id===state.cat) b.className="active";
+    b.onclick=()=>{ state.cat=id; refreshSeg(); updateLegend(); render(); if(state.selectedLoc) explainCity(state.selectedLoc); };
+    seg.appendChild(b); });
+  document.querySelectorAll("#horSeg button").forEach(b=> b.onclick=()=>{
+    state.hor=b.dataset.h; refreshSeg(); render(); drawPrecipField(); loadVerification();
+    if(state.selectedLoc) explainCity(state.selectedLoc);
+  });
+  document.getElementById("voivFilter").onchange=e=>{ state.voiv=e.target.value; render(); };
+  document.getElementById("citySearch").onchange=e=>{
+    const q=e.target.value.trim().toLowerCase();
+    if(!q || !state.live) return;
+    const hit=state.live.locations.find(l=>l.city.toLowerCase()===q) ||
+              state.live.locations.find(l=>l.city.toLowerCase().includes(q));
+    if(hit){
+      if(state.voiv && hit.voivodeship!==state.voiv){ state.voiv=""; document.getElementById("voivFilter").value=""; render(); }
+      const activeHit=activeLocations().find(x=>x.location_id===hit.location_id);
+      if(activeHit) selectLocation(activeHit, true);
+    }
+  };
+  document.getElementById("radarChk").onchange=e=>toggleRadar(e.target.checked);
+  document.getElementById("precipChk").onchange=e=>togglePrecip(e.target.checked);
+  document.getElementById("histChk").onchange=e=>toggleHist(e.target.checked);
+  document.querySelectorAll("#verifModelSeg button").forEach(b=> b.onclick=()=>{
+    state.verifModel=b.dataset.m;
+    document.querySelectorAll("#verifModelSeg button").forEach(x=>x.classList.toggle("active",x.dataset.m===state.verifModel));
+    renderVerification();
+  });
+  document.getElementById("modelSel").onchange=async e=>{
+    const v=e.target.value;
+    if(!v) return;
+    try{
+      const r=await fetch(`./api/models/switch?version=${encodeURIComponent(v)}`,{method:"POST"});
+      if(r.ok){ await triggerRefresh(); }
+    }catch(err){}
+  };
+  document.getElementById("refreshBtn").onclick=triggerRefresh;
+}
+function refreshSeg(){
+  document.querySelectorAll("#catSeg button").forEach(b=>b.classList.toggle("active",b.dataset.cat===state.cat));
+  document.querySelectorAll("#horSeg button").forEach(b=>b.classList.toggle("active",b.dataset.h===state.hor));
+}
+
+/* ---------- dane i render ---------- */
+function activeLocations(){
+  if(!state.live) return [];
+  return state.live.locations
+    .filter(l=>!state.voiv || l.voivodeship===state.voiv)
+    .map(l=>{ const v=(l.forecasts[state.hor]||{})[state.cat];
+      return v?{location_id:l.location_id,city:l.city,voivodeship:l.voivodeship,lat:l.lat,lon:l.lon,
+                prob:v.prob,alert:v.alert,all:l.forecasts[state.hor],obs:l.obs}:null; }).filter(Boolean);
+}
+
+function renderSummary(){
+  const s=state.live?.summary;
+  const bar=document.getElementById("summaryBar");
+  if(!s){ bar.innerHTML=`<span style="color:var(--muted)">Brak statystyk</span>`; return; }
+  bar.innerHTML=`
+    <span style="color:var(--muted)">Temp PL: <b>${fmt(s.min_temp)}..${fmt(s.max_temp,"°C")}</b></span>
+    <span style="color:var(--muted)">Maks. poryw: <b>${fmt(s.max_gust," km/h")}</b></span>
+    <span style="color:var(--muted)">Maks. CAPE: <b>${fmt(s.max_cape," J/kg")}</b></span>
+    <span style="color:var(--muted)">IMGW: <b>${s.imgw_matched_count} pkt</b></span>`;
+}
+
+function renderObsPanel(l){
+  const box=document.getElementById("obsBox");
+  const o=l?.obs;
+  if(!o){ box.innerHTML=`<span style="color:var(--muted)">Brak odczytu dla <b>${l?.city||"wybranego miasta"}</b>.</span>`; return; }
+  const imgwLine=o.imgw_station
+    ? `Stacja IMGW: <b>${o.imgw_station}</b> (opad 10m: ${fmt(o.imgw_precip_10min," mm")}, poryw: ${fmt(o.imgw_gust," km/h")})`
+    : `Brak stacji IMGW w promieniu 30 km`;
+  box.innerHTML=`
+    <div style="color:var(--txt);margin-bottom:4px"><b>${l.city}</b> <span style="color:var(--muted)">(${l.voivodeship||"—"} · ${o.source||"OpenMeteo"})</span></div>
+    <div class="obs-grid">
+      <div class="obs-card"><div class="ol">Temperatura</div><div class="ov">${fmt(o.temperature," °C")}</div></div>
+      <div class="obs-card"><div class="ol">Ciśnienie</div><div class="ov">${fmt(o.pressure," hPa")}</div></div>
+      <div class="obs-card"><div class="ol">Wiatr / Porywy</div><div class="ov">${fmt(o.wind_speed)} / ${fmt(o.wind_gusts," km/h")}</div></div>
+      <div class="obs-card"><div class="ol">Opad / Wilg.</div><div class="ov">${fmt(o.precipitation," mm")} · ${fmt(o.humidity,"%")}</div></div>
+      <div class="obs-card"><div class="ol">CAPE / LI</div><div class="ov">${fmt(o.cape," J/kg")} · ${fmt(o.lifted_index)}</div></div>
+      <div class="obs-card"><div class="ol">Shear 0–6km / Lapse</div><div class="ov">${fmt(o.wind_shear_0_6km," m/s")} · ${fmt(o.lapse_rate_850_500," °C")}</div></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:6px">${imgwLine}</div>`;
+}
+
+async function loadHistory(l){
+  const hbox=document.getElementById("histBox");
+  try{
+    const r=await fetch(`./api/history?location_id=${l.location_id}&limit=24`,{cache:"no-store"});
+    const j=await r.json();
+    const pts=j.history||[];
+    if(pts.length<2){
+      hbox.style.display="block";
+      hbox.innerHTML=`<div style="font-size:11px;color:var(--muted)">Trend 24h: zapisano ${pts.length} pomiar — po kolejnych cyklach pojawi się wykres.</div>`;
+      return;
+    }
+    const W=310, H=58, P=6;
+    const ts=pts.map(p=>p.temperature??0), gs=pts.map(p=>p.wind_gusts??0);
+    const spark=(arr, col)=>{
+      const mn=Math.min(...arr), mx=Math.max(...arr), span=Math.max(mx-mn, 0.5);
+      return arr.map((v,i)=>{
+        const x=P + i*(W-2*P)/(arr.length-1);
+        const y=H-P - ((v-mn)/span)*(H-2*P);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+    };
+    hbox.style.display="block";
+    hbox.innerHTML=`
+      <div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:4px">
+        <span>Trend (${pts.length} cykli): <b style="color:#ff851b">Temp</b> (${Math.min(...ts).toFixed(1)}..${Math.max(...ts).toFixed(1)}°C)</span>
+        <span><b style="color:#4da6ff">Porywy</b> (maks. ${Math.max(...gs).toFixed(0)} km/h)</span>
+      </div>
+      <svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block">
+        <polyline fill="none" stroke="#4da6ff" stroke-width="1.6" stroke-opacity=".75" points="${spark(gs,'#4da6ff')}"/>
+        <polyline fill="none" stroke="#ff851b" stroke-width="2" points="${spark(ts,'#ff851b')}"/>
+      </svg>`;
+  }catch(e){ hbox.style.display="none"; }
+}
+
+function render(){
+  const locs=activeLocations();
+  predLayer.clearLayers();
+  markersById.clear();
+  let maxP=-1,maxCity="—",active=0; const rows=[];
+  for(const l of locs){
+    if(l.prob>maxP){ maxP=l.prob; maxCity=l.city; }
+    if(l.alert!=="GREEN") active++;
+    if(["YELLOW","ORANGE","RED"].includes(l.alert)) rows.push([l.city,l.prob,l.alert]);
+    const c=alertColor(l.alert,l.prob);
+    const isSel=state.selectedLoc && state.selectedLoc.location_id===l.location_id;
+    const mk=L.circleMarker([l.lat,l.lon],{
+      radius:radius(l.prob),
+      color:isSel?"#ffffff":"#0008",
+      weight:isSel?2.2:1,
+      fillColor:c, fillOpacity:.84
+    }).bindTooltip(`${l.city}: ${l.prob.toFixed(1)}%`,{direction:"top"})
+      .bindPopup(popup(l)).addTo(predLayer);
+    markersById.set(l.location_id, mk);
+    if(l.location_id) mk.on("click",()=>{ selectLocation(l, false); });
+  }
+  document.getElementById("kpiAlerts").textContent=active;
+  document.getElementById("kpiMax").textContent=(maxP<0?0:maxP.toFixed(0))+"%";
+  document.getElementById("kpiCity").textContent=maxP>0?maxCity:"—";
+  rows.sort((a,b)=>b[1]-a[1]);
+  document.getElementById("alertRows").innerHTML=rows.slice(0,10).map(([c,p,a])=>
+    `<tr><td>${c}</td><td>${p.toFixed(1)}</td><td><span class="badge" style="background:${ALERT_COLOR[a]||"#FFDC00"}">${a}</span></td></tr>`
+  ).join("")||`<tr><td colspan="3" style="color:var(--muted)">Brak aktywnych ostrzeżeń</td></tr>`;
+
+  if(!state.selectedLoc && locs.length){
+    const defLoc = locs.find(x=>x.city==="Warszawa") || locs[0];
+    selectLocation(defLoc, false);
+  }
+  if(document.getElementById("histChk")?.checked){
+    if(!map.hasLayer(histLayer)) histLayer.addTo(map);
+    histLayer.eachLayer(x=>{ if(x.bringToFront) x.bringToFront(); });
+  }
+}
+
+function popup(l){
+  let html=`<div class="pp"><b>${l.city} (${state.hor})</b>`;
+  if(l.all){ for(const [id,label] of CATS){ const v=l.all[id]; if(!v) continue;
+    html+=`<div class="pr"><span>${label}</span><span style="color:${alertColor(v.alert,v.prob)};font-weight:700">${v.prob.toFixed(1)}% ${v.alert}</span></div>`; } }
+  else html+=`<div class="pr"><span>${CAT_PL[state.cat]}</span><span style="color:${alertColor(l.alert,l.prob)};font-weight:700">${l.prob.toFixed(1)}% ${l.alert}</span></div>`;
+  if(l.obs){
+    const o=l.obs;
+    html+=`<div class="obs-sep">
+      🌡️ ${fmt(o.temperature,"°C")} · 🌬️ ${fmt(o.wind_speed)}/${fmt(o.wind_gusts," km/h")} · 💧 ${fmt(o.precipitation," mm")}<br/>
+      ⚡ CAPE: ${fmt(o.cape," J/kg")} · Shear 0–6km: ${fmt(o.wind_shear_0_6km," m/s")} · Lapse: ${fmt(o.lapse_rate_850_500,"°C")}
+      ${o.imgw_station?`<br/>📡 IMGW: ${o.imgw_station}`:""}
+    </div>`;
+  }
+  return html+`</div>`;
+}
+
+/* ---------- POLE PROGNOZY OPADÓW (model NWP) ---------- */
+let precipCells=null, heatLayer=null;
+async function loadPrecip(){
+  try{ const r=await fetch("./api/precip_field",{cache:"no-store"}); const j=await r.json(); precipCells=j.cells||[]; }
+  catch(e){ precipCells=[]; }
+  const cap=document.getElementById("precipCaption");
+  if(cap) cap.textContent = precipCells.length
+    ? `${precipCells.length} obszarów · pole zmienia się z okresem prognozy — każdy obszar niezależnie`
+    : "brak danych prognozy opadów";
+  drawPrecipField();
+}
+function pIntensity(mm){ return Math.max(0, Math.min(mm/4, 1)); }
+function drawPrecipField(){
+  if(heatLayer){ map.removeLayer(heatLayer); heatLayer=null; }
+  if(!document.getElementById("precipChk").checked || !precipCells || !precipCells.length) return;
+  const h=parseInt((state.hor||"+0h").replace(/[^0-9]/g,""))||0;
+  const pts=precipCells.filter(c=>c.p[h]>0.05).map(c=>[c.lat, c.lon, pIntensity(c.p[h])]);
+  heatLayer=L.heatLayer(pts, {radius:34, blur:26, max:1.0, maxZoom:9, minOpacity:.30,
+    gradient:{0.15:"#4da6ff",0.35:"#33cc99",0.6:"#ffdc00",0.8:"#ff851b",1.0:"#ff4136"}}).addTo(map);
+}
+function togglePrecip(on){ if(on) loadPrecip(); else if(heatLayer){ map.removeLayer(heatLayer); heatLayer=null; } }
+
+/* ---------- RADAR (RainViewer) ---------- */
+let radarLayer=null, radarFrames=[], radarHost="";
+async function ensureRadarMeta(){
+  if(radarFrames.length) return;
+  const r=await fetch("https://api.rainviewer.com/public/weather-maps.json"); const j=await r.json();
+  radarHost=j.host; radarFrames=[...(j.radar.past||[]), ...(j.radar.nowcast||[])];
+}
+async function toggleRadar(on){
+  if(on){ await ensureRadarMeta();
+    const f=radarFrames[radarFrames.length-1];
+    if(radarLayer) map.removeLayer(radarLayer);
+    if(f) radarLayer=L.tileLayer(`${radarHost}${f.path}/256/{z}/{x}/{y}/4/1_1.png`,{opacity:.5,zIndex:250}).addTo(map);
+  } else if(radarLayer){ map.removeLayer(radarLayer); radarLayer=null; }
+}
+
+/* ---------- OFICJALNE OSTRZEŻENIA IMGW ---------- */
+async function loadImgwWarnings(){
+  const box=document.getElementById("imgwWarnBox");
+  try{
+    const r=await fetch("./api/imgw_warnings",{cache:"no-store"});
+    const j=await r.json();
+    if(!j.warnings || !j.warnings.length){
+      box.innerHTML=`<span style="color:#3fb950">Brak aktywnych ostrzeżeń meteorologicznych IMGW-PIB.</span>`;
+      return;
+    }
+    box.innerHTML=j.warnings.map(w=>`
+      <div class="warn-item">
+        <div><b>Stopień ${w.level}: ${w.event}</b> (${w.probability??"—"}% · ${w.teryt_count} pow.)</div>
+        <div style="color:var(--muted);font-size:11px;margin:2px 0">Ważne do: ${w.valid_to?new Date(w.valid_to).toLocaleString("pl-PL"):"—"}</div>
+        <div>${w.content||""}</div>
+      </div>`).join("");
+  }catch(e){ box.innerHTML=`<span style="color:var(--muted)">Brak danych IMGW.</span>`; }
+}
+
+/* ---------- ZJAWISKA HISTORYCZNE 2024 (IMGW) ---------- */
+const HIST_COL = { thunderstorm:"#a371f7", heavy_rain:"#388bfd", hail:"#79c0ff", hurricane_wind:"#f0883e", tornado:"#ff4136" };
+async function toggleHist(on){
+  const cap=document.getElementById("histCaption");
+  if(!on){ map.removeLayer(histLayer); histLayer.clearLayers(); cap.style.display="none"; return; }
+  cap.style.display="block"; cap.textContent="Ładowanie zdarzeń historycznych…";
+  try{
+    const r=await fetch("./api/historical_events?limit=400",{cache:"no-store"});
+    const j=await r.json();
+    histLayer.clearLayers();
+    (j.events||[]).forEach(ev=>{
+      const col=HIST_COL[ev.category]||"#ffdc00";
+      L.circleMarker([ev.lat, ev.lon], {
+        radius:5, color:"#0f1419", weight:1, fillColor:col, fillOpacity:0.9
+      }).bindPopup(
+        `<b>${ev.category_pl}</b> (${ev.city})<br/>📅 ${ev.date} ${ev.time||""}<br/>📡 ${ev.source}<br/><span style="font-size:11px;color:#555">${ev.description||""}</span>`
+      ).addTo(histLayer);
+    });
+    histLayer.addTo(map);
+    cap.textContent=`Wyświetlono ${j.events?.length||0} potwierdzonych zjawisk z hurtowni`;
+  }catch(e){ cap.textContent="Błąd ładowania historii"; }
+}
+
+/* ---------- WALIDACJA ---------- */
+function vcolor(v,inv){ const x=inv?1-v:v; return x>=.6?"#2ECC40":x>=.4?"#FFDC00":x>=.25?"#FF851B":"#FF4136"; }
+function renderVerification(){
+  const j=state.verifData;
+  if(!j) return;
+  const src=(state.verifModel==="real_model" && j.real_model) ? j.real_model : j;
+  const per=(src.horizons&&(src.horizons[state.hor]||src.horizons["+0h"]||src.horizons["+1h"]))||{};
+  document.getElementById("verifRows").innerHTML=CATS.map(([id,label])=>{ const s=per[id]; if(!s) return "";
+    return `<tr><td>${label}</td>
+      <td class="s" style="color:${vcolor(s.CSI)}">${s.CSI}</td>
+      <td class="s" style="color:${vcolor(s.POD)}">${s.POD}</td>
+      <td class="s" style="color:${vcolor(s.FAR,true)}">${s.FAR}</td>
+      <td class="s" style="color:${vcolor(s.BSS)}">${s.BSS}</td></tr>`; }).join("")
+    || `<tr><td colspan="5" style="color:var(--muted)">Brak danych dla wybranego modelu</td></tr>`;
+  const gt=j.dw_ground_truth;
+  const gtBox=document.getElementById("dwTruthBox");
+  if(gt && gtBox){
+    const srcs=Object.entries(gt.by_source||{}).map(([k,v])=>`${k}: ${v}`).join(" · ");
+    gtBox.innerHTML=`Hurtownia (<code>Fact_Zjawiska_Historyczne</code>): <b>${gt.total_events}</b> realnych zdarzeń (${srcs||"brak"})`;
+  }
+}
+async function loadVerification(){
+  try{ const r=await fetch("./api/verification",{cache:"no-store"}); state.verifData=await r.json(); renderVerification(); }
+  catch(e){ document.getElementById("verifRows").innerHTML=`<tr><td colspan="5" style="color:var(--muted)">brak danych walidacji</td></tr>`; }
+}
+async function loadModels(){
+  try{
+    const r=await fetch("./api/models",{cache:"no-store"});
+    const j=await r.json();
+    const sel=document.getElementById("modelSel");
+    const avail=j.available||["v1"];
+    sel.innerHTML=avail.map(v=>`<option value="${v}" ${v===j.active_version?"selected":""}>Model: ${v}</option>`).join("");
+  }catch(e){}
+}
+
+/* ---------- WYJAŚNIALNOŚĆ (SHAP) ---------- */
+const FEAT_PL={temperature:"Temperatura",humidity:"Wilgotność",pressure:"Ciśnienie",pressure_trend:"Trend ciśnienia",
+  wind_speed:"Wiatr",wind_gusts:"Porywy",wind_shear:"Uskok wiatru",precipitation:"Opady",cape:"CAPE",
+  lifted_index:"Lifted Index",cin:"CIN",cloud_cover:"Zachmurzenie",dew_point_depression:"Depresja p. rosy",
+  humidity_trend:"Trend wilgotności",temperature_trend:"Trend temp.",cape_cin_ratio:"CAPE/CIN",
+  gust_speed_ratio:"Porywy/wiatr",month:"Miesiąc",hour:"Godzina"};
+async function explainCity(l){
+  const box=document.getElementById("explainBox");
+  box.innerHTML=`Analizuję <b>${l.city}</b> (${state.hor})…`;
+  try{
+    const r=await fetch(`./api/explain?location_id=${l.location_id}&horizon=${encodeURIComponent(state.hor)}`,{cache:"no-store"});
+    const j=await r.json();
+    if(j.error){ box.innerHTML=`<span style="color:#FF851B">${j.error}</span>`; return; }
+    const cat=j.explanation.categories.find(c=>c.category===state.cat)||j.explanation.categories[0];
+    const maxAbs=Math.max(...cat.contributions.map(c=>Math.abs(c.shap)),0.001);
+    let html=`<div style="color:var(--txt);margin-bottom:6px"><b>${j.city}</b> — ${CAT_PL[state.cat]} (${j.horizon||state.hor})</div>`;
+    html+=cat.contributions.map(c=>{
+      const w=Math.round(Math.abs(c.shap)/maxAbs*100), pos=c.shap>=0, col=pos?"#FF4136":"#2f81f7";
+      return `<div style="margin:5px 0">
+        <div style="display:flex;justify-content:space-between;color:var(--txt)">
+          <span>${FEAT_PL[c.feature]||c.feature} <span style="color:var(--muted)">= ${c.value}</span></span>
+          <span style="color:${col}">${pos?"+":""}${c.shap}</span></div>
+        <div style="background:#222c3c;border-radius:3px;height:7px;margin-top:2px">
+          <div style="width:${w}%;height:7px;border-radius:3px;background:${col}"></div></div></div>`;
+    }).join("");
+    html+=`<div style="font-size:11px;color:var(--muted);margin-top:6px">🔴 zwiększa ryzyko · 🔵 zmniejsza (wartości SHAP w log-odds)</div>`;
+    box.innerHTML=html;
+  }catch(e){ box.innerHTML=`<span style="color:#FF851B">Błąd: ${e}</span>`; }
+}
+
+/* ---------- odświeżanie ręczne i live ---------- */
+async function triggerRefresh(){
+  const btn=document.getElementById("refreshBtn");
+  btn.disabled=true; btn.textContent="⏳ Pobieranie…";
+  try{
+    const r=await fetch("./api/refresh",{method:"POST"});
+    const j=await r.json();
+    if(r.ok && j.status==="ok"){
+      await Promise.all([loadLive(), loadImgwWarnings(), loadPrecip()]);
+    } else {
+      alert(j.message || j.error || "Nie udalo sie odswiezyc");
+    }
+  }catch(e){ alert("Blad polaczenia: "+e); }
+  finally{ btn.disabled=false; btn.textContent="🔄 Odśwież dane"; }
+}
+
+async function loadLive(){
+  let data=null, fromFallback=false;
+  try{ const r=await fetch("./api/predictions",{cache:"no-store"}); if(r.ok) data=await r.json(); }catch(e){}
+  if(!data||data.error||!data.locations?.length){
+    try{ const r=await fetch("./data/predictions.json",{cache:"no-store"}); if(r.ok){ data=await r.json(); fromFallback=true; } }catch(e){}
+  }
+  if(!data){ document.getElementById("upd").textContent="Brak danych (uruchom ETL i serwer)"; return; }
+  state.live=data;
+  const u=data.last_update?new Date(data.last_update).toLocaleString("pl-PL"):"—";
+  let badge="";
+  if(fromFallback){
+    badge=`<span class="pill pill-warn">● FALLBACK STATYCZNY</span>`;
+  } else if(data.is_stale){
+    badge=`<span class="pill pill-warn">● NIEAKTUALNE (${data.data_age_minutes ?? "?"} min temu)</span>`;
+  } else {
+    badge=`<span class="pill pill-live">● LIVE · ${data.data_age_minutes} min temu (Open-Meteo + IMGW)</span>`;
+  }
+  document.getElementById("upd").innerHTML=`${badge} <span>Ostatni cykl: ${u} · ${data.locations.length} lokalizacji</span>`;
+  populateFilters();
+  updateLegend();
+  renderSummary();
+  render();
+}
+
+build(); refreshSeg(); updateLegend(); loadModels(); loadLive(); loadVerification(); loadImgwWarnings();
+loadPrecip();
+setInterval(loadLive,60000);
+setInterval(loadImgwWarnings,300000);
+setInterval(loadPrecip,900000);
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "description": "Progi poziomow alertu na podstawie prawdopodobienstwa (%) z modelu ML",
+  "color_scale": [
+    { "level": "GREEN",  "min_pct": 0,  "max_pct": 30,  "hex": "#2ECC40", "label": "Brak zagrozenia" },
+    { "level": "YELLOW", "min_pct": 30, "max_pct": 60,  "hex": "#FFDC00", "label": "Niskie / Umiarkowane" },
+    { "level": "ORANGE", "min_pct": 60, "max_pct": 80,  "hex": "#FF851B", "label": "Wysokie" },
+    { "level": "RED",    "min_pct": 80, "max_pct": 100, "hex": "#FF4136", "label": "Bardzo wysokie / Ekstremalne" }
+  ],
+  "category_thresholds": {
+    "1": { "name": "Intensywny deszcz",      "yellow": 30, "orange": 60, "red": 80 },
+    "2": { "name": "Grad",                   "yellow": 30, "orange": 60, "red": 80 },
+    "3": { "name": "Burza",                  "yellow": 30, "orange": 60, "red": 80 },
+    "4": { "name": "Huragan/Porywisty wiatr","yellow": 30, "orange": 60, "red": 80 },
+    "5": { "name": "Tornado",                "yellow": 10, "orange": 30, "red": 50 }
+  }
+}

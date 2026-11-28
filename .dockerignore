@@ -1,0 +1,14 @@
+.git
+__pycache__
+.pytest_cache
+ml_training/real_data
+launcher/build
+launcher/dist
+standalone/build
+standalone/dist
+release
+*.exe
+*.pdf
+*.pptx
+.env
+etl/alerts_log.jsonl
