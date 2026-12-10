@@ -7,7 +7,7 @@
 | **Wersja dokumentu** | 1.0 |
 | **Wersja aplikacji** | 1.0.0 |
 | **Data opracowania** | 08.12.2026 |
-| **Autor** | *[Uzupełnij imię i nazwisko / zespół projektowy]* |
+| **Autor** |  Tomasz Warchoł, Damian Zabagło  |
 | **Status** | Wersja do zaliczenia projektu |
 
 ---
