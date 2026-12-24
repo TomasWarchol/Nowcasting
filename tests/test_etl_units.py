@@ -10,15 +10,6 @@ def test_round_to_15min_and_time_key():
     assert time_key(r) == 202607151430
 
 
-def test_nearest_location_exact_and_nearest():
-    from transform import _nearest_location
-    locs = [(1, 52.23, 21.01), (2, 50.06, 19.94), (3, 51.11, 17.04)]
-    # dokladne trafienie
-    assert _nearest_location(locs, 50.06, 19.94) == 2
-    # najblizszy sasiad
-    assert _nearest_location(locs, 52.20, 21.05) == 1
-
-
 def test_value_validation_ranges():
     from transform import _valid
     assert _valid(25.0, -50, 60) == 25.0       # w zakresie

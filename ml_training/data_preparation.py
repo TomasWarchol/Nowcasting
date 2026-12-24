@@ -10,14 +10,27 @@ fizycznie wiarygodny zbior syntetyczny: cechy losowane z rozkladow zblizonych do
 realnych, a etykiety wyprowadzane z meteorologicznie sensownych zaleznosci
 (np. wysokie CAPE + niski Lifted Index + niski CIN => wieksze prawdopodobienstwo burzy).
 
-Generuje etykiety dla dwoch horyzontow:
-  - '+0h'  : zjawisko wspolbiezne z biezacymi warunkami (nowcast)
-  - '+1h'  : zjawisko z wyprzedzeniem 1h (mniej pewne -> wiecej szumu)
+Generuje etykiety dla czterech horyzontow (+0h, +1h, +2h, +3h). Im dalszy horyzont, tym
+slabszy zwiazek etykiety z cechami i wiekszy szum, ale czestosc bazowa zjawiska jest stala:
+wyprzedzenie prognozy zmniejsza jej umiejetnosc, a nie czyni zjawisk czestszymi.
+
+Jednostki cech sa takie jak w etl/transform.py: wiatr i porywy km/h, wind_shear m/s (0-6 km),
+CIN w skali [-300, 0] J/kg, trendy jako zmiana w ciagu 1 h, dew_point_depression = T - Td.
 """
 
 from __future__ import annotations
+import os
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+# Katalog artefaktow modeli; ta sama zmienna co w ml_service/config.py
+MODELS_DIR = Path(os.getenv("NOWCASTING_MODELS_DIR", "").strip()
+                  or Path(__file__).resolve().parent.parent / "ml_service" / "models")
+
+# Wersja generatora danych syntetycznych (zapisywana w artefakcie modelu v1)
+DATASET_VERSION = 2
 
 # --- 19 cech wejsciowych (zgodnie z sekcja 6.3 dokumentacji) ---
 FEATURE_NAMES = [
@@ -43,44 +56,55 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-x))
 
 
+def _dew_point(temp: np.ndarray, rh: np.ndarray) -> np.ndarray:
+    """Punkt rosy [C] ze wzoru Magnusa."""
+    g = np.log(rh / 100.0) + 17.62 * temp / (243.12 + temp)
+    return 243.12 * g / (17.62 - g)
+
+
 def generate_features(n: int, rng: np.random.Generator) -> pd.DataFrame:
-    """Losuje fizycznie wiarygodne cechy atmosferyczne."""
+    """Losuje fizycznie wiarygodne cechy atmosferyczne.
+
+    Rozklady (kwantyle, sezonowosc) sa zblizone do prognoz Open-Meteo dla 10 stacji IMGW
+    w 2024 r.: przez wiekszosc czasu CAPE=0, zima CIN=0 i dodatni Lifted Index, brak opadu."""
     month = rng.integers(1, 13, n)
     hour = rng.integers(0, 24, n)
 
-    # Sezonowy i dobowy potencjal konwekcyjny (lato + popoludnie => wieksza niestabilnosc)
-    summer = np.exp(-((month - 7.0) ** 2) / 8.0)          # szczyt w lipcu
-    afternoon = np.exp(-((hour - 15.0) ** 2) / 18.0)       # szczyt ~15:00
-    convective_season = 0.5 * summer + 0.5 * afternoon
+    summer = 0.5 - 0.5 * np.cos(2 * np.pi * (month - 1.0) / 12.0)       # 0 w styczniu, 1 w lipcu
+    afternoon = 0.5 + 0.5 * np.cos(2 * np.pi * (hour - 15.0) / 24.0)    # szczyt ~15:00
 
-    temperature = 12 + 16 * summer + 6 * afternoon + rng.normal(0, 4, n)
-    humidity = np.clip(rng.normal(70, 18, n), 10, 100)
-    pressure = rng.normal(1013, 9, n)
-    pressure_trend = rng.normal(0, 2.5, n)
+    temperature = (-1.5 + 18.5 * summer + (1.0 + 5.0 * summer) * (afternoon - 0.3)
+                   + rng.normal(0, 4.5, n))
+    humidity = np.clip(100 - rng.gamma(1.6, 10.0, n) * (0.8 + summer * (0.3 + 0.8 * afternoon)), 12, 100)
+    pressure = rng.normal(1015.5, 9.5, n)
+    pressure_trend = rng.normal(0, 0.55, n)                # hPa/h
 
-    wind_speed = np.abs(rng.gamma(2.0, 7.0, n))            # km/h, prawostronny ogon
-    gust_factor = 1.3 + np.abs(rng.normal(0.3, 0.25, n))
-    wind_gusts = wind_speed * gust_factor
-    wind_shear = np.abs(rng.gamma(2.0, 6.0, n)) + 8 * convective_season
+    wind_speed = rng.gamma(2.4, 5.8, n)                    # km/h, prawostronny ogon
+    wind_gusts = wind_speed * (1.4 + rng.gamma(2.0, 0.35, n))
+    wind_shear = rng.gamma(2.6, 5.0, n) * (1.25 - 0.35 * summer)        # m/s (0-6 km)
 
-    # CAPE: silny ogon, rosnie z sezonem konwekcyjnym i wilgotnoscia
-    cape = np.clip(
-        rng.gamma(1.5, 350.0, n) * (0.4 + 1.6 * convective_season) * (humidity / 70.0),
-        0, 5000,
-    )
-    # Lifted Index skorelowany ujemnie z CAPE (wysokie CAPE -> bardziej ujemny LI)
-    lifted_index = np.clip(6 - cape / 400.0 + rng.normal(0, 1.5, n), -12, 12)
-    cin = -np.clip(rng.gamma(2.0, 25.0, n), 0, 300)        # CIN ujemne
-    cloud_cover = np.clip(rng.normal(55, 30, n) + 20 * convective_season, 0, 100)
+    # Lifted Index: zima wysoki (stabilnie), latem i po poludniu blizej zera
+    lifted_index = np.clip(14.5 - 10.5 * summer - 2.0 * summer * afternoon
+                           + rng.normal(0, 4.6, n), -12, 30)
+    # Duze CAPE pojawia sie tylko przy chwiejnosci (niski LI); poza tym 0 lub kilkadziesiat J/kg
+    instability = np.clip(2.5 - lifted_index, 0, None) * summer
+    background = np.where(rng.random(n) < 0.10 + 0.25 * summer, rng.gamma(0.9, 28.0, n), 0.0)
+    cape = np.clip(90.0 * instability ** 1.3 * rng.lognormal(0, 0.5, n) + background, 0, 5000)
+    # Przy malym CAPE Open-Meteo podaje zwykle CIN=0 (zwlaszcza zima) albo wartosc obcinana
+    # do -300 (masa stabilna, czesciej w cieplej polowie roku); przy duzym - wartosci posrednie
+    cin_stable = np.where(rng.random(n) < 0.15 + 0.35 * summer, -300.0, 0.0)
+    cin = np.where(cape > 100, -np.clip(rng.gamma(0.8, 70.0, n), 0, 300), cin_stable)
+    # Zachmurzenie w ksztalcie litery U: najczesciej bezchmurnie albo calkowicie
+    cloud_cover = 100.0 * rng.beta(0.55, 0.28, n)
 
-    dew_point_depression = np.clip((100 - humidity) * 0.18 + rng.normal(0, 1.5, n), 0, 25)
-    precipitation = np.clip(
-        rng.gamma(0.6, 1.2, n) * (cloud_cover / 100.0) * (0.5 + cape / 2000.0),
-        0, 80,
-    )
+    dew_point_depression = np.clip(temperature - _dew_point(temperature, humidity), 0, None)
+    # Opad wystepuje w ~20% godzin, glownie przy duzym zachmurzeniu i wilgotnosci
+    p_wet = np.clip(0.42 * (cloud_cover / 100.0) * (humidity / 100.0) ** 2 + cape / 8000.0, 0, 0.9)
+    precipitation = np.where(rng.random(n) < p_wet,
+                             np.clip(0.1 + rng.gamma(0.5, 1.4, n) * (1.0 + cape / 700.0), 0, 80), 0.0)
 
-    humidity_trend = rng.normal(0, 4, n)
-    temperature_trend = rng.normal(0, 2.5, n)
+    humidity_trend = rng.normal(0, 4.5, n)                 # pkt proc./h
+    temperature_trend = rng.normal(0, 0.9, n)              # C/h
     cape_cin_ratio = cape / (np.abs(cin) + 1.0)
     gust_speed_ratio = wind_gusts / (wind_speed + 1.0)
 
@@ -107,42 +131,33 @@ def generate_features(n: int, rng: np.random.Generator) -> pd.DataFrame:
     })
 
 
-def _label_logits(X: pd.DataFrame) -> dict[str, np.ndarray]:
-    """Meteorologicznie sensowne logity (przed sigmoidem) dla kazdej kategorii."""
+def _label_signals(X: pd.DataFrame) -> dict[str, np.ndarray]:
+    """Zalezna od cech (scentrowana) czesc logitu kazdej kategorii, bez wyrazu wolnego."""
     z = lambda s: (s - s.mean()) / (s.std() + 1e-9)  # standaryzacja pomocnicza
 
-    cape = X["cape"].to_numpy()
-    li = X["lifted_index"].to_numpy()
-    cin = X["cin"].to_numpy()
-    hum = X["humidity"].to_numpy()
-    cc = X["cloud_cover"].to_numpy()
-    precip = X["precipitation"].to_numpy()
-    gusts = X["wind_gusts"].to_numpy()
-    gsr = X["gust_speed_ratio"].to_numpy()
-    shear = X["wind_shear"].to_numpy()
-    ddep = X["dew_point_depression"].to_numpy()
+    # Pierwiastek: CAPE i opad sa w wiekszosci zerowe, a ich ogon nasycalby logity
+    cape = z(np.sqrt(X["cape"].to_numpy()))
+    precip = z(np.sqrt(X["precipitation"].to_numpy()))
+    li = z(X["lifted_index"].to_numpy())
+    # CIN hamuje konwekcje tylko tam, gdzie jest co hamowac
+    cin = z(np.where(X["cape"] > 100, X["cin"], 0.0))
+    hum = z(X["humidity"].to_numpy())
+    cc = z(X["cloud_cover"].to_numpy())
+    gusts = z(X["wind_gusts"].to_numpy())
+    gsr = z(X["gust_speed_ratio"].to_numpy())
+    shear = z(X["wind_shear"].to_numpy())
+    ddep = z(X["dew_point_depression"].to_numpy())
 
-    # UWAGA: stale (intercepty) sa NISKIE, a wspolczynniki UMIARKOWANE - celowo,
-    # aby zjawiska byly rzadkie, a prawdopodobienstwa realistyczne (nie nasycone).
-    # Odpowiada to skali operacyjnej (SPC/ESTOFEX): nawet silne warunki daja
-    # kilkanascie-kilkadziesiat %, a nie ~100% w punkcie.
     # Burza: wysokie CAPE, ujemny LI, slabe CIN (blisko 0), duza wilgotnosc i zachmurzenie
-    thunder = (-4.4
-               + 1.05 * z(cape) - 0.8 * z(li) + 0.45 * z(cin)
-               + 0.4 * z(hum) + 0.28 * z(cc))
+    thunder = 1.05 * cape - 0.8 * li + 0.45 * cin + 0.4 * hum + 0.28 * cc
     # Intensywny deszcz: opady, wilgotnosc, zachmurzenie, wsparcie konwekcji
-    # (mniejsza waga opadow - ich rozklad jest silnie skosny i nasycal predykcje)
-    rain = (-4.0
-            + 0.5 * z(precip) + 0.5 * z(hum) + 0.42 * z(cc) + 0.4 * z(cape) - 0.28 * z(ddep))
-    # Grad: wysokie CAPE i mocno ujemny LI, powiazane z burza (rzadsze)
-    hail = (-5.6
-            + 0.95 * z(cape) - 0.85 * z(li) + 0.35 * z(thunder))
+    rain = 0.5 * precip + 0.5 * hum + 0.42 * cc + 0.4 * cape - 0.28 * ddep
+    # Grad: wysokie CAPE i mocno ujemny LI, powiazane z burza (rzadszy)
+    hail = 0.95 * cape - 0.85 * li + 0.35 * z(thunder)
     # Huragan/porywisty wiatr: silne porywy i wysoki stosunek poryw/wiatr
-    wind = (-4.9
-            + 1.0 * z(gusts) + 0.5 * z(gsr) + 0.25 * z(thunder))
+    wind = 1.0 * gusts + 0.5 * gsr + 0.25 * z(thunder)
     # Tornado: koniunkcja wysokiego CAPE, duzego shearu i mocno ujemnego LI (bardzo rzadkie)
-    tornado = (-7.7
-               + 0.5 * z(cape) + 0.55 * z(shear) - 0.5 * z(li) + 0.35 * z(thunder))
+    tornado = 0.5 * cape + 0.55 * shear - 0.5 * li + 0.35 * z(thunder)
 
     return {
         "thunderstorm": thunder,
@@ -153,17 +168,36 @@ def _label_logits(X: pd.DataFrame) -> dict[str, np.ndarray]:
     }
 
 
-def _sample_labels(logits: dict[str, np.ndarray], rng: np.random.Generator,
-                   noise: float) -> pd.DataFrame:
-    out = {}
-    for name in LABEL_NAMES:
-        p = _sigmoid(logits[name] + rng.normal(0, noise, len(logits[name])))
-        out[name] = (rng.random(len(p)) < p).astype(int)
-    return pd.DataFrame(out)
+# Czestosc bazowa zjawisk w zbiorze syntetycznym, jednakowa dla kazdego horyzontu.
+# Rzad wielkosci z obserwacji IMGW 2024 (deszcz 1.3%, burza 1.0%, wiatr 6%, grad 0.06%,
+# tornado 0% godzin); burza, a zwlaszcza grad i tornado sa zawyzone, zeby zbior testowy
+# zawieral przypadki kazdej kategorii.
+BASE_RATES = {
+    "heavy_rain": 0.02,
+    "hail": 0.01,
+    "thunderstorm": 0.02,
+    "hurricane_wind": 0.04,
+    "tornado": 0.003,
+}
 
 
-# Parametry horyzontow: (skala logitow, szum). Im dalszy horyzont, tym slabszy
+def _solve_intercept(logit: np.ndarray, target: float) -> float:
+    """Wyraz wolny b, dla ktorego srednie sigmoid(b + logit) = target (bisekcja)."""
+    lo, hi = -60.0, 60.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if _sigmoid(mid + logit).mean() < target:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+# Parametry horyzontow: (skala sygnalu, szum). Im dalszy horyzont, tym slabszy
 # sygnal i wiekszy szum -> malejaca umiejetnosc prognozy z czasem wyprzedzenia.
+# Skalowana jest tylko czesc zalezna od cech; wyraz wolny jest dobierany PO dodaniu
+# szumu, bo zarowno skalowanie, jak i szum przed sigmoidem podnosza czestosc
+# rzadkich zjawisk (wczesniej tornado: 0.4% w +0h, 7.4% w +3h).
 HORIZON_PARAMS = {
     "+0h": (1.00, 1.0),
     "+1h": (0.85, 1.4),
@@ -173,17 +207,27 @@ HORIZON_PARAMS = {
 HORIZONS = list(HORIZON_PARAMS)
 
 
-def build_dataset(n: int = 40000, seed: int = 42, horizons=HORIZONS):
+def _sample_labels(signals: dict[str, np.ndarray], rng: np.random.Generator,
+                   scale: float, noise: float) -> pd.DataFrame:
+    out = {}
+    for name in LABEL_NAMES:
+        logit = scale * signals[name] + rng.normal(0, noise, len(signals[name]))
+        p = _sigmoid(_solve_intercept(logit, BASE_RATES[name]) + logit)
+        out[name] = (rng.random(len(p)) < p).astype(int)
+    return pd.DataFrame(out)
+
+
+# Zjawiska sa rzadkie (tornado 0.3%), wiec zbior musi byc duzy, by w kazdej czesci
+# podzialu bylo dosc zdarzen do treningu, kalibracji i oceny.
+N_SAMPLES = 120_000
+
+
+def build_dataset(n: int = N_SAMPLES, seed: int = 42, horizons=HORIZONS):
     """Zwraca (X, y_by_h): cechy oraz slownik etykiet per horyzont."""
     rng = np.random.default_rng(seed)
     X = generate_features(n, rng)
-    logits = _label_logits(X)
-
-    y_by_h = {}
-    for h in horizons:
-        scale, noise = HORIZON_PARAMS[h]
-        lg = {k: scale * v for k, v in logits.items()}
-        y_by_h[h] = _sample_labels(lg, rng, noise)
+    signals = _label_signals(X)
+    y_by_h = {h: _sample_labels(signals, rng, *HORIZON_PARAMS[h]) for h in horizons}
     return X, y_by_h
 
 

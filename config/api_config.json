@@ -18,7 +18,9 @@
       "temperature_500hPa", "temperature_850hPa"
     ],
     "timezone": "Europe/Warsaw",
-    "forecast_hours": 5,
+    "forecast_hours": 12,
+    "min_fetch_interval_minutes": 60,
+    "cache_max_age_minutes": 180,
     "max_retries": 3,
     "free_daily_limit": 10000,
     "supports_multi_location": true
@@ -26,7 +28,8 @@
   "imgw": {
     "meteo_url": "https://danepubliczne.imgw.pl/api/data/meteo",
     "synop_url": "https://danepubliczne.imgw.pl/api/data/synop",
-    "warnings_url": "https://danepubliczne.imgw.pl/api/data/warningsmeteo"
+    "warnings_url": "https://danepubliczne.imgw.pl/api/data/warningsmeteo",
+    "max_observation_age_minutes": 60
   },
   "ml_service": {
     "predict_url": "http://localhost:8000/predict",

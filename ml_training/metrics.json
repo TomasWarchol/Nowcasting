@@ -1,185 +1,185 @@
 {
   "model_version": "v1",
-  "n_samples": 40000,
+  "n_samples": 120000,
   "split": {
-    "train": 28000,
-    "val": 6000,
-    "test": 6000
+    "train": 84000,
+    "val": 18000,
+    "test": 18000
   },
   "macro": {
     "+0h": {
-      "roc_auc": 0.8729,
-      "f1": 0.2292,
-      "precision": 0.5365,
-      "recall": 0.1644
+      "roc_auc": 0.871,
+      "f1": 0.1895,
+      "precision": 0.7158,
+      "recall": 0.1224
     },
     "+1h": {
-      "roc_auc": 0.7993,
-      "f1": 0.1669,
-      "precision": 0.5256,
-      "recall": 0.1093
+      "roc_auc": 0.798,
+      "f1": 0.0783,
+      "precision": 0.3853,
+      "recall": 0.0446
     },
     "+2h": {
-      "roc_auc": 0.7093,
-      "f1": 0.1035,
-      "precision": 0.64,
-      "recall": 0.0612
+      "roc_auc": 0.722,
+      "f1": 0.0065,
+      "precision": 0.2,
+      "recall": 0.0034
     },
     "+3h": {
-      "roc_auc": 0.6237,
-      "f1": 0.0532,
-      "precision": 0.5612,
-      "recall": 0.0288
+      "roc_auc": 0.6298,
+      "f1": 0.002,
+      "precision": 1.0,
+      "recall": 0.001
     }
   },
-  "inference_ms_batch1000_5cat": 109.5,
+  "inference_ms_batch1000_5cat": 29.9,
   "per_label": {
     "+0h": {
       "heavy_rain": {
-        "roc_auc": 0.7735,
-        "f1": 0.0862,
-        "precision": 0.6818,
-        "recall": 0.046,
-        "positives_test": 326
+        "roc_auc": 0.7491,
+        "f1": 0.0162,
+        "precision": 0.75,
+        "recall": 0.0082,
+        "positives_test": 367
       },
       "hail": {
-        "roc_auc": 0.9232,
-        "f1": 0.5108,
-        "precision": 0.6975,
-        "recall": 0.4029,
-        "positives_test": 206
+        "roc_auc": 0.9748,
+        "f1": 0.3843,
+        "precision": 0.7213,
+        "recall": 0.2619,
+        "positives_test": 168
       },
       "thunderstorm": {
-        "roc_auc": 0.8912,
-        "f1": 0.4234,
-        "precision": 0.703,
-        "recall": 0.3029,
-        "positives_test": 383
+        "roc_auc": 0.9093,
+        "f1": 0.3174,
+        "precision": 0.73,
+        "recall": 0.2028,
+        "positives_test": 360
       },
       "hurricane_wind": {
-        "roc_auc": 0.8151,
-        "f1": 0.1257,
-        "precision": 0.6,
-        "recall": 0.0702,
-        "positives_test": 171
+        "roc_auc": 0.8532,
+        "f1": 0.2297,
+        "precision": 0.6621,
+        "recall": 0.1389,
+        "positives_test": 691
       },
       "tornado": {
-        "roc_auc": 0.9617,
+        "roc_auc": 0.8687,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
-        "positives_test": 19
+        "positives_test": 52
       }
     },
     "+1h": {
       "heavy_rain": {
-        "roc_auc": 0.7261,
-        "f1": 0.0375,
-        "precision": 0.7692,
-        "recall": 0.0192,
-        "positives_test": 520
-      },
-      "hail": {
-        "roc_auc": 0.8564,
-        "f1": 0.4051,
-        "precision": 0.8247,
-        "recall": 0.2685,
-        "positives_test": 298
-      },
-      "thunderstorm": {
-        "roc_auc": 0.8456,
-        "f1": 0.386,
-        "precision": 0.7841,
-        "recall": 0.256,
-        "positives_test": 539
-      },
-      "hurricane_wind": {
-        "roc_auc": 0.7466,
-        "f1": 0.006,
-        "precision": 0.25,
-        "recall": 0.003,
-        "positives_test": 331
-      },
-      "tornado": {
-        "roc_auc": 0.8217,
+        "roc_auc": 0.6757,
         "f1": 0.0,
         "precision": 0.0,
         "recall": 0.0,
-        "positives_test": 71
+        "positives_test": 363
+      },
+      "hail": {
+        "roc_auc": 0.9641,
+        "f1": 0.1682,
+        "precision": 0.5294,
+        "recall": 0.1,
+        "positives_test": 180
+      },
+      "thunderstorm": {
+        "roc_auc": 0.8337,
+        "f1": 0.1457,
+        "precision": 0.6591,
+        "recall": 0.0819,
+        "positives_test": 354
+      },
+      "hurricane_wind": {
+        "roc_auc": 0.774,
+        "f1": 0.0775,
+        "precision": 0.7381,
+        "recall": 0.0409,
+        "positives_test": 758
+      },
+      "tornado": {
+        "roc_auc": 0.7426,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "positives_test": 49
       }
     },
     "+2h": {
       "heavy_rain": {
-        "roc_auc": 0.6263,
-        "f1": 0.0221,
-        "precision": 0.4167,
-        "recall": 0.0113,
-        "positives_test": 882
+        "roc_auc": 0.5845,
+        "f1": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "positives_test": 354
       },
       "hail": {
-        "roc_auc": 0.7752,
-        "f1": 0.2391,
-        "precision": 0.77,
-        "recall": 0.1415,
-        "positives_test": 544
+        "roc_auc": 0.8615,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "positives_test": 165
       },
       "thunderstorm": {
-        "roc_auc": 0.7211,
-        "f1": 0.2366,
-        "precision": 0.68,
-        "recall": 0.1432,
-        "positives_test": 831
+        "roc_auc": 0.7395,
+        "f1": 0.0327,
+        "precision": 0.6,
+        "recall": 0.0168,
+        "positives_test": 357
       },
       "hurricane_wind": {
-        "roc_auc": 0.6671,
-        "f1": 0.0064,
-        "precision": 0.3333,
-        "recall": 0.0032,
-        "positives_test": 621
+        "roc_auc": 0.7058,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "positives_test": 704
       },
       "tornado": {
-        "roc_auc": 0.7566,
-        "f1": 0.0132,
-        "precision": 1.0,
-        "recall": 0.0067,
-        "positives_test": 150
+        "roc_auc": 0.7185,
+        "f1": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "positives_test": 51
       }
     },
     "+3h": {
       "heavy_rain": {
-        "roc_auc": 0.5979,
-        "f1": 0.0228,
-        "precision": 0.5926,
-        "recall": 0.0116,
-        "positives_test": 1379
+        "roc_auc": 0.5645,
+        "f1": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "positives_test": 355
       },
       "hail": {
-        "roc_auc": 0.6629,
-        "f1": 0.1024,
-        "precision": 0.8033,
-        "recall": 0.0547,
-        "positives_test": 896
+        "roc_auc": 0.7416,
+        "f1": 0.01,
+        "precision": 1.0,
+        "recall": 0.005,
+        "positives_test": 199
       },
       "thunderstorm": {
-        "roc_auc": 0.644,
-        "f1": 0.128,
-        "precision": 0.6324,
-        "recall": 0.0712,
-        "positives_test": 1208
+        "roc_auc": 0.6629,
+        "f1": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "positives_test": 358
       },
       "hurricane_wind": {
-        "roc_auc": 0.6107,
-        "f1": 0.0127,
-        "precision": 0.7778,
-        "recall": 0.0064,
-        "positives_test": 1096
+        "roc_auc": 0.6041,
+        "f1": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "positives_test": 721
       },
       "tornado": {
-        "roc_auc": 0.6029,
+        "roc_auc": 0.5757,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
-        "positives_test": 434
+        "positives_test": 56
       }
     }
   }

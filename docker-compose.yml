@@ -1,12 +1,25 @@
+# Uruchomienie: cp .env.example .env && docker compose up -d --build
+
+# Wspolne ustawienia procesow laczacych sie z baza i mikroserwisem ML
+x-app-env: &app-env
+  NOWCASTING_DB_SERVER: "db,1433"
+  NOWCASTING_DB_NAME: "Nowcasting"
+  NOWCASTING_DB_DRIVER: "ODBC Driver 18 for SQL Server"
+  NOWCASTING_DB_USER: "sa"
+  NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:?Ustaw SA_PASSWORD w pliku .env (cp .env.example .env)}"
+  NOWCASTING_ML_URL: "http://ml_service:8000"
+  NOWCASTING_MODEL_VERSION: "${NOWCASTING_MODEL_VERSION:-v1}"
+  TZ: "Europe/Warsaw"   # tylko czytelnosc logow; obliczenia nie zaleza od strefy kontenera
+
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: "Express"
-      MSSQL_SA_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD:?Ustaw SA_PASSWORD w pliku .env (cp .env.example .env)}"
     ports:
-      - "1433:1433"
+      - "127.0.0.1:1433:1433"
     volumes:
       - mssql_data:/var/opt/mssql
     healthcheck:
@@ -20,16 +33,31 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.app
-    environment:
-      NOWCASTING_DB_SERVER: "db,1433"
-      NOWCASTING_DB_NAME: "${NOWCASTING_DB_NAME:-Nowcasting}"
-      NOWCASTING_DB_DRIVER: "ODBC Driver 18 for SQL Server"
-      NOWCASTING_DB_USER: "sa"
-      NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
+    environment: *app-env
     depends_on:
       db:
         condition: service_healthy
     command: ["python", "database/deploy_database.py"]
+    restart: "no"
+
+  # Jednorazowo: trenuje model v1, gdy w ./ml_service/models nie ma model_v1.pkl
+  model_init:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ml
+    environment:
+      NOWCASTING_MODEL_VERSION: "${NOWCASTING_MODEL_VERSION:-v1}"
+    volumes:
+      - ./ml_service/models:/app/ml_service/models
+    command:
+      - sh
+      - -c
+      - |
+        python /app/ml_training/ensure_model.py || exit 1
+        f="/app/ml_service/models/model_$$NOWCASTING_MODEL_VERSION.pkl"
+        [ -f "$$f" ] || { echo "BLAD: NOWCASTING_MODEL_VERSION=$$NOWCASTING_MODEL_VERSION, ale brak pliku ml_service/models/$$(basename "$$f")"; exit 1; }
+    healthcheck:
+      disable: true
     restart: "no"
 
   ml_service:
@@ -40,13 +68,17 @@ services:
       NOWCASTING_MODEL_VERSION: "${NOWCASTING_MODEL_VERSION:-v1}"
     volumes:
       - ./ml_service/models:/app/ml_service/models:ro
+    depends_on:
+      model_init:
+        condition: service_completed_successfully
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
-      interval: 20s
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/ready"]
+      interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 6
+      start_period: 30s
     restart: unless-stopped
 
   etl_worker:
@@ -54,15 +86,12 @@ services:
       context: .
       dockerfile: docker/Dockerfile.app
     environment:
-      NOWCASTING_DB_SERVER: "db,1433"
-      NOWCASTING_DB_NAME: "${NOWCASTING_DB_NAME:-Nowcasting}"
-      NOWCASTING_DB_DRIVER: "ODBC Driver 18 for SQL Server"
-      NOWCASTING_DB_USER: "sa"
-      NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
-      NOWCASTING_ML_URL: "http://ml_service:8000"
+      <<: *app-env
       NOWCASTING_WEBHOOK_URL: "${NOWCASTING_WEBHOOK_URL:-}"
       NOWCASTING_TELEGRAM_BOT_TOKEN: "${NOWCASTING_TELEGRAM_BOT_TOKEN:-}"
       NOWCASTING_TELEGRAM_CHAT_ID: "${NOWCASTING_TELEGRAM_CHAT_ID:-}"
+    volumes:
+      - ./ml_service/models:/app/ml_service/models:ro   # inferencja lokalna, gdy ml_service nie odpowiada
     depends_on:
       db_init:
         condition: service_completed_successfully
@@ -75,13 +104,9 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.app
-    environment:
-      NOWCASTING_DB_SERVER: "db,1433"
-      NOWCASTING_DB_NAME: "${NOWCASTING_DB_NAME:-Nowcasting}"
-      NOWCASTING_DB_DRIVER: "ODBC Driver 18 for SQL Server"
-      NOWCASTING_DB_USER: "sa"
-      NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:-Nowcasting2026!}"
-      NOWCASTING_ML_URL: "http://ml_service:8000"
+    environment: *app-env
+    volumes:
+      - ./ml_service/models:/app/ml_service/models:ro   # wyjasnienia lokalne, gdy ml_service nie odpowiada
     depends_on:
       db_init:
         condition: service_completed_successfully

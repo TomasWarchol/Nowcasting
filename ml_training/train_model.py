@@ -1,7 +1,7 @@
 """
 train_model.py
 ==============
-Trening modelu nowcastingu: 5 kategorii x 2 horyzonty (+0h, +1h).
+Trening modelu nowcastingu: 5 kategorii x 4 horyzonty (+0h..+3h).
 
 Architektura: per-etykieta kalibrowany XGBoost (podejscie multi-label / OneVsRest).
 - Nierownowaga klas: scale_pos_weight (alternatywa: SMOTE z imbalanced-learn).
@@ -9,12 +9,13 @@ Architektura: per-etykieta kalibrowany XGBoost (podejscie multi-label / OneVsRes
   (ClassifierChain modeluje zaleznosci miedzy zjawiskami, ale kalibracja per-etykieta
    jest prostsza i wystarczajaca dla demo.)
 
-Artefakt zapisywany do ml_service/models/model_v1.pkl zawiera komplet modeli,
-liste cech, mapowanie kategorii i metryki.
+Artefakt model_v1.pkl (katalog: NOWCASTING_MODELS_DIR lub ml_service/models) zawiera
+komplet modeli, liste cech, mapowanie kategorii i metryki.
 """
 
 from __future__ import annotations
 import json
+import os
 import time
 from pathlib import Path
 
@@ -25,11 +26,32 @@ from xgboost import XGBClassifier
 import joblib
 
 from data_preparation import (build_dataset, make_splits, HORIZONS,
-                              FEATURE_NAMES, CATEGORIES, LABEL_NAMES)
+                              FEATURE_NAMES, CATEGORIES, LABEL_NAMES,
+                              MODELS_DIR, DATASET_VERSION)
 
 MODEL_VERSION = "v1"
-OUT_DIR = Path(__file__).resolve().parent.parent / "ml_service" / "models"
 METRICS_PATH = Path(__file__).resolve().parent / "metrics.json"
+
+
+def model_path() -> Path:
+    return MODELS_DIR / f"model_{MODEL_VERSION}.pkl"
+
+
+def save_artifact(artifact: dict, path: Path) -> None:
+    """Zapis atomowy: serwis nigdy nie zobaczy czesciowo zapisanego pliku."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        joblib.dump(artifact, tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def macro_mean(values) -> float | None:
+    """Srednia po kategoriach z pominieciem None (brak zdarzen w tescie = brak metryki)."""
+    vals = [v for v in values if v is not None]
+    return round(float(np.mean(vals)), 4) if vals else None
 
 
 def _xgb(scale_pos_weight: float) -> XGBClassifier:
@@ -61,22 +83,24 @@ def train_label(X_tr, y_tr) -> CalibratedClassifierCV:
     return clf
 
 
-def evaluate(clf, X_te, y_te) -> dict:
+def evaluate(clf, X_te, y_te, thr: float = 0.5) -> dict:
+    """Metryki binarne; None (null w JSON) = metryka nieokreslona, bo w tescie nie bylo zdarzen."""
     proba = clf.predict_proba(X_te)[:, 1]
-    pred = (proba >= 0.5).astype(int)
-    auc = roc_auc_score(y_te, proba) if y_te.sum() > 0 else float("nan")
+    pred = (proba >= thr).astype(int)
+    pos = int(y_te.sum())
+    r = lambda v: round(float(v), 4)
     return {
-        "roc_auc": round(float(auc), 4),
-        "f1": round(float(f1_score(y_te, pred, zero_division=0)), 4),
-        "precision": round(float(precision_score(y_te, pred, zero_division=0)), 4),
-        "recall": round(float(recall_score(y_te, pred, zero_division=0)), 4),
-        "positives_test": int(y_te.sum()),
+        "roc_auc": r(roc_auc_score(y_te, proba)) if 0 < pos < len(y_te) else None,
+        "f1": r(f1_score(y_te, pred, zero_division=0)) if pos else None,
+        "precision": r(precision_score(y_te, pred, zero_division=0)) if pred.any() else None,
+        "recall": r(recall_score(y_te, pred, zero_division=0)) if pos else None,
+        "positives_test": pos,
     }
 
 
-def main():
+def main(write_metrics: bool = True):
     print("== Trening modelu nowcastingu ==")
-    X, y_by_h = build_dataset(n=40000, seed=42)
+    X, y_by_h = build_dataset()
 
     # Podzial 70/15/15 (stratyfikacja po najbardziej informatywnej etykiecie: burza)
     idx_tr, idx_val, idx_te = make_splits(X, y_by_h["+0h"], seed=42)
@@ -99,9 +123,8 @@ def main():
             dt = time.perf_counter() - t0
             models[h].append(clf)
             metrics[h][name] = m
-            print(f"  [{cat_id}] {name:<15} ROC-AUC={m['roc_auc']:.3f} "
-                  f"F1={m['f1']:.3f} P={m['precision']:.3f} R={m['recall']:.3f} "
-                  f"({dt:.1f}s)")
+            print(f"  [{cat_id}] {name:<15} ROC-AUC={m['roc_auc']} F1={m['f1']} "
+                  f"P={m['precision']} R={m['recall']} ({dt:.1f}s)", flush=True)
 
     # Pomiar czasu inferencji (batch 1000)
     Xb = X_te.iloc[:1000]
@@ -110,9 +133,9 @@ def main():
         clf.predict_proba(Xb)
     infer_ms = (time.perf_counter() - t0) * 1000
 
-    # Srednie metryki (macro) na horyzoncie +1h (kluczowy dla nowcastingu)
+    # Srednie metryki (macro) per horyzont
     def macro(h, key):
-        return round(float(np.mean([metrics[h][n][key] for n in LABEL_NAMES])), 4)
+        return macro_mean(metrics[h][n][key] for n in LABEL_NAMES)
 
     summary = {
         "model_version": MODEL_VERSION,
@@ -128,6 +151,7 @@ def main():
 
     artifact = {
         "version": MODEL_VERSION,
+        "dataset_version": DATASET_VERSION,
         "feature_names": FEATURE_NAMES,
         "categories": CATEGORIES,
         "label_names": LABEL_NAMES,
@@ -136,18 +160,16 @@ def main():
         "metrics": summary,
     }
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = OUT_DIR / f"model_{MODEL_VERSION}.pkl"
-    joblib.dump(artifact, out_path)
-    METRICS_PATH.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-
+    out_path = model_path()
+    save_artifact(artifact, out_path)
     print(f"\nModel zapisany: {out_path}")
-    print(f"Metryki: {METRICS_PATH}")
+    if write_metrics:
+        METRICS_PATH.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"Metryki: {METRICS_PATH}")
     print("\nMacro (test):")
     for h in HORIZONS:
         s = summary["macro"][h]
-        print(f"  {h}: ROC-AUC={s['roc_auc']:.3f} F1={s['f1']:.3f} "
-              f"P={s['precision']:.3f} R={s['recall']:.3f}")
+        print(f"  {h}: ROC-AUC={s['roc_auc']} F1={s['f1']} P={s['precision']} R={s['recall']}")
     print(f"Czas inferencji (5 kat x 1000): {summary['inference_ms_batch1000_5cat']:.0f} ms")
 
 

@@ -1,13 +1,12 @@
 """
 seed_dense_grid.py
 ==================
-Idempotentnie zasila dw.Dim_Lokalizacja do ~350-420 rownomiernie rozmieszczonych
-lokalizacji w granicach Polski:
-  1. Zachowuje istniejace 50 miast bez zmian.
-  2. Dodaje ~165 dodatkowych miast powiatowych i regionalnych ze wszystkich 16 wojewodztw.
-  3. Uzupelnia luki regularna siatka (~0.28 deg lat x 0.42 deg lon) przefiltrowana
-     przez dokladny wielokat granic Polski (ray-casting), w odleglosci >= 18 km od
-     istniejacych punktow.
+Idempotentnie zasila dw.Dim_Lokalizacja do 238 lokalizacji (swieza baza) w granicach Polski:
+  1. Zachowuje istniejace 50 miast z 08_seed_dimensions.sql bez zmian.
+  2. Dodaje 162 miasta powiatowe i regionalne ze wszystkich 16 wojewodztw.
+  3. Uzupelnia luki regularna siatka (0.34 deg lat x 0.50 deg lon) przefiltrowana przez
+     wielokat granic Polski (ray-casting). Wchodza tylko punkty odlegle o >= 25 km od
+     istniejacych, a miasta pokrywaja juz prawie caly kraj, stad 26 punktow siatki.
 
 Uzycie:
   python database/seed_dense_grid.py
@@ -70,7 +69,7 @@ POLAND_POLYGON: list[tuple[float, float]] = [
     (53.55, 14.28),  # Nowe Warpno
 ]
 
-# ~165 dodatkowych miast powiatowych i regionalnych we wszystkich 16 wojewodztwach
+# 162 dodatkowe miasta powiatowe i regionalne we wszystkich 16 wojewodztwach
 EXTRA_CITIES: list[tuple[str, str, float, float]] = [
     # zachodniopomorskie
     ("Swinoujscie", "zachodniopomorskie", 53.9105, 14.2471),
@@ -315,7 +314,7 @@ def main() -> int:
             })
             added_cities += 1
 
-        # 2. Regularna siatka uzupelniajaca w granicach Polski (odstep >= 25 km -> docelowo ~280 pkt)
+        # 2. Regularna siatka uzupelniajaca w granicach Polski (odstep >= 25 km)
         added_grid = 0
         lat = 49.08
         while lat <= 54.80:
@@ -346,7 +345,8 @@ def main() -> int:
             for i in range(0, len(to_insert), 200):
                 conn.execute(sql, to_insert[i:i + 200])
 
-        # Zachowaj max 280 aktywnych lokalizacji (limit minutowy Open-Meteo), zachowujac wszystkie miasta
+        # Gorny limit aktywnych lokalizacji (zuzycie limitu Open-Meteo) dla baz z gestsza siatka
+        # z wczesniejszych wersji; swieza baza (238) go nie osiaga. Wszystkie miasta zostaja.
         TARGET_ACTIVE = 280
         active_rows = conn.execute(text(
             "SELECT LocationID, CityName FROM dw.Dim_Lokalizacja WHERE IsActive=1 ORDER BY LocationID"

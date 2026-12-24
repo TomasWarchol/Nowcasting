@@ -4,22 +4,77 @@ notifier.py
 Etap 4: modul powiadomien z histereza (cooldown_minutes) dla alertow ORANGE/RED.
 Zapisuje zdarzenia do dw.Alert_NotificationLog oraz etl/alerts_log.jsonl, a jesli
 skonfigurowano webhook_url lub Telegram w config/api_config.json - wysyla HTTP POST.
+Uwzglednia tylko biezace predykcje z realnych danych (DataSource='LIVE').
 """
 
 from __future__ import annotations
 import json
-from datetime import datetime, timedelta
+import logging
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
 from sqlalchemy import text
 
-from db import get_engine, CONFIG
+from db import CONFIG, now_local, time_key
 
 LOG_PATH = Path(__file__).resolve().parent / "alerts_log.jsonl"
+MAX_SEND_FAILURES = 3   # po tylu bledach z rzedu nie probujemy dalej w tym cyklu
+
+# httpx loguje na INFO pelny URL, a adres Telegrama zawiera token bota
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def _pending_alerts(conn, levels: tuple, cooldown_min: int) -> list:
+    """Biezace alerty +0h bez udanego powiadomienia w okresie cooldown (czas liczy SQL Server).
+    Nieudana wysylka nie uruchamia cooldownu, wiec jest ponawiana w nastepnym cyklu."""
+    return conn.execute(text("""
+        WITH latest AS (
+            SELECT LocationID, CategoryID, ForecastPeriod, Probability_Pct, AlertLevel,
+                   ROW_NUMBER() OVER (PARTITION BY LocationID, CategoryID
+                                      ORDER BY TimeKey DESC, PredictionID DESC) AS rn
+            FROM dw.Fact_Predykcje_Modelu
+            WHERE TimeKey >= :min_tk AND ForecastPeriod = '+0h'
+              AND DataSource = 'LIVE' AND ModelVersion <> 'demo-seq'
+        )
+        SELECT p.LocationID, l.CityName, p.CategoryID, k.CategoryName,
+               p.ForecastPeriod, p.Probability_Pct, p.AlertLevel
+        FROM latest p
+        JOIN dw.Dim_Lokalizacja l ON p.LocationID = l.LocationID
+        JOIN dw.Dim_Kategorie_Zjawisk k ON p.CategoryID = k.CategoryID
+        WHERE p.rn = 1 AND l.IsActive = 1 AND p.AlertLevel IN (:lvl1, :lvl2)
+          AND NOT EXISTS (
+              SELECT 1 FROM dw.Alert_NotificationLog n
+              WHERE n.LocationID = p.LocationID AND n.CategoryID = p.CategoryID
+                AND n.AlertLevel = p.AlertLevel AND n.Status IN ('sent', 'logged')
+                AND n.SentAt >= DATEADD(MINUTE, -CAST(:cooldown AS INT), SYSDATETIME()))
+        ORDER BY p.Probability_Pct DESC
+    """), {"min_tk": time_key(now_local() - timedelta(hours=1)),
+           "lvl1": levels[0], "lvl2": levels[-1], "cooldown": cooldown_min}).fetchall()
+
+
+def _channel(ncfg: dict) -> tuple[str, str]:
+    """(kanal, url); kanal 'jsonl' oznacza tylko zapis do logu."""
+    webhook = (ncfg.get("webhook_url") or "").strip()
+    token = (ncfg.get("telegram_bot_token") or "").strip()
+    if webhook:
+        return "webhook", webhook
+    if token and (ncfg.get("telegram_chat_id") or "").strip():
+        return "telegram", f"https://api.telegram.org/bot{token}/sendMessage"
+    return "jsonl", ""
+
+
+def _post(url: str, payload: dict) -> str | None:
+    """Wysyla powiadomienie. Zwraca opis bledu bez URL (URL zawiera token) albo None."""
+    try:
+        r = httpx.post(url, json=payload, timeout=5.0)
+        return None if r.is_success else f"HTTP {r.status_code}"
+    except Exception as e:
+        return type(e).__name__
 
 
 def dispatch_alerts(engine) -> int:
+    """Zwraca liczbe powiadomien wyslanych (albo zapisanych, gdy brak kanalu HTTP)."""
     ncfg = CONFIG.get("notifications", {})
     if not ncfg.get("enabled", True):
         return 0
@@ -27,81 +82,51 @@ def dispatch_alerts(engine) -> int:
     cooldown = int(ncfg.get("cooldown_minutes", 60))
     min_level = str(ncfg.get("min_level", "ORANGE")).upper()
     levels = ("RED",) if min_level == "RED" else ("ORANGE", "RED")
-    cutoff = datetime.now() - timedelta(minutes=cooldown)
-    sent = 0
+    channel, url = _channel(ncfg)
 
     with engine.begin() as conn:
-        rows = conn.execute(text("""
-            WITH latest AS (
-                SELECT LocationID, CategoryID, ForecastPeriod, Probability_Pct, AlertLevel,
-                       ROW_NUMBER() OVER (PARTITION BY LocationID, CategoryID, ForecastPeriod
-                                          ORDER BY TimeKey DESC, PredictionID DESC) AS rn
-                FROM dw.Fact_Predykcje_Modelu
-                WHERE ModelVersion <> 'demo-seq' AND ForecastPeriod = '+0h'
-            )
-            SELECT p.LocationID, l.CityName, p.CategoryID, k.CategoryName,
-                   p.ForecastPeriod, p.Probability_Pct, p.AlertLevel
-            FROM latest p
-            JOIN dw.Dim_Lokalizacja l ON p.LocationID = l.LocationID
-            JOIN dw.Dim_Kategorie_Zjawisk k ON p.CategoryID = k.CategoryID
-            WHERE p.rn = 1 AND p.AlertLevel IN ('ORANGE', 'RED')
-            ORDER BY p.Probability_Pct DESC
-        """)).fetchall()
+        rows = _pending_alerts(conn, levels, cooldown)
 
-        for r in rows:
-            loc_id, city, cat_id, cat_name, fp, prob, level = (
-                int(r[0]), r[1], int(r[2]), r[3], r[4], float(r[5]), r[6]
-            )
-            if level not in levels:
-                continue
+    # Wysylka HTTP poza transakcja; wynik kazdej zapisujemy od razu, zeby po bledzie nie dublowac
+    sent = failed = failures_in_row = 0
+    for r in rows:
+        loc_id, city, cat_id, cat_name, fp, prob, level = (
+            int(r[0]), r[1], int(r[2]), r[3], r[4], float(r[5]), r[6]
+        )
+        msg = f"[{level}] {city}: {cat_name} ({prob:.1f}%, {fp})"
+        status = "logged"
+        if channel != "jsonl":
+            payload = ({"text": msg, "city": city, "category": cat_name,
+                        "probability_pct": prob, "level": level} if channel == "webhook"
+                       else {"chat_id": ncfg["telegram_chat_id"].strip(), "text": msg})
+            error = _post(url, payload)
+            status = f"{channel}_error" if error else "sent"
+            failures_in_row = failures_in_row + 1 if error else 0
+            failed += bool(error)
+            if error:
+                print(f"  [notifier] blad wysylki ({channel}): {error}")
 
-            recent = conn.execute(text("""
-                SELECT 1 FROM dw.Alert_NotificationLog
-                WHERE LocationID=:loc AND CategoryID=:cat AND AlertLevel=:al AND SentAt >= :cut
-            """), {"loc": loc_id, "cat": cat_id, "al": level, "cut": cutoff}).fetchone()
-            if recent:
-                continue
-
-            msg = f"[{level}] {city}: {cat_name} ({prob:.1f}%, {fp})"
-            channel = "jsonl"
-            status = "logged"
-
-            webhook = (ncfg.get("webhook_url") or "").strip()
-            tg_tok = (ncfg.get("telegram_bot_token") or "").strip()
-            tg_chat = (ncfg.get("telegram_chat_id") or "").strip()
-
-            if webhook:
-                try:
-                    httpx.post(webhook, json={"text": msg, "city": city, "category": cat_name,
-                                              "probability_pct": prob, "level": level}, timeout=5.0)
-                    channel, status = "webhook", "sent"
-                except Exception:
-                    status = "webhook_error"
-            elif tg_tok and tg_chat:
-                try:
-                    httpx.post(f"https://api.telegram.org/bot{tg_tok}/sendMessage",
-                               json={"chat_id": tg_chat, "text": msg}, timeout=5.0)
-                    channel, status = "telegram", "sent"
-                except Exception:
-                    status = "telegram_error"
-
+        with engine.begin() as conn:
             conn.execute(text("""
                 INSERT INTO dw.Alert_NotificationLog
                     (LocationID, CategoryID, ForecastPeriod, AlertLevel, Probability_Pct, Channel, Status, Message)
                 VALUES (:loc, :cat, :fp, :al, :pr, :ch, :st, :msg)
             """), {"loc": loc_id, "cat": cat_id, "fp": fp, "al": level,
                    "pr": prob, "ch": channel, "st": status, "msg": msg[:500]})
+        _append_log({"ts": now_local().isoformat(timespec="seconds"), "level": level, "city": city,
+                     "category": cat_name, "prob": prob, "channel": channel, "status": status})
+        sent += status in ("sent", "logged")
+        if failures_in_row >= MAX_SEND_FAILURES:
+            print(f"  [notifier] kanal {channel} nie dziala; pozostale alerty w nastepnym cyklu")
+            break
 
-            with LOG_PATH.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"ts": datetime.now().isoformat(timespec="seconds"),
-                                    "level": level, "city": city, "category": cat_name,
-                                    "prob": prob, "channel": channel, "status": status},
-                                   ensure_ascii=False) + "\n")
-            sent += 1
-
-    print(f"  [notifier] wyslano/zalogowano {sent} nowych powiadomien (cooldown {cooldown}m)")
+    print(f"  [notifier] wyslano/zalogowano {sent} nowych powiadomien, bledy: {failed} (cooldown {cooldown}m)")
     return sent
 
 
-if __name__ == "__main__":
-    dispatch_alerts(get_engine())
+def _append_log(entry: dict) -> None:
+    try:
+        with LOG_PATH.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"  [notifier] nie zapisano {LOG_PATH.name}: {e}")

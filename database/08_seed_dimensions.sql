@@ -1,7 +1,7 @@
 -- ============================================================
 -- 08_seed_dimensions.sql
 -- Dane referencyjne: kategorie zjawisk + siatka ~50 glownych miast PL
--- (zredukowana siatka, aby zmiescic sie w darmowym limicie Open-Meteo)
+-- (reszte siatki, razem 238 punktow, dodaje seed_dense_grid.py)
 -- ============================================================
 
 USE Nowcasting;
@@ -83,7 +83,7 @@ BEGIN
     INSERT INTO dw.Dim_Lokalizacja (Latitude, Longitude, GridCellID, RegionName, CityName, Voivodeship, Country, GeoPoint)
     SELECT
         Lat, Lon,
-        'PL_' + FORMAT(Lat, '0.00') + '_' + FORMAT(Lon, '0.00'),
+        'PL_' + FORMAT(Lat, '0.00', 'en-US') + '_' + FORMAT(Lon, '0.00', 'en-US'),
         City, City, Voiv, N'Polska',
         geography::Point(Lat, Lon, 4326)
     FROM Cities;

@@ -1,6 +1,10 @@
 .git
-__pycache__
-.pytest_cache
+**/__pycache__
+**/.pytest_cache
+.venv
+venv
+ml_service/models/*.pkl
+dashboard/data
 ml_training/real_data
 launcher/build
 launcher/dist

@@ -8,7 +8,7 @@
       "problemMatcher": []
     },
     {
-      "label": "Deploy DB + 280 locations",
+      "label": "Deploy DB + locations",
       "type": "shell",
       "command": "python database/deploy_database.py",
       "problemMatcher": []

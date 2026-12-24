@@ -62,19 +62,22 @@ CREATE OR ALTER PROCEDURE dsa.sp_CleanupDSA
 AS
 BEGIN
     SET NOCOUNT ON;
+    -- RequestTimestamp to czas serwera, GenerationTime to czas lokalny Europe/Warsaw
     DECLARE @cutoff DATETIME2(3) = DATEADD(HOUR, -@RetentionHours, SYSDATETIME());
+    DECLARE @cutoffLocal DATETIME2(3) = CAST(DATEADD(HOUR, -@RetentionHours, SYSDATETIMEOFFSET())
+        AT TIME ZONE 'Central European Standard Time' AS DATETIME2(3));
 
+    -- Takze predykcje niezaladowane: po przerwanym cyklu blokowalyby (FK) usuniecie wektorow
     DELETE FROM dsa.stg_MLPredictions
-    WHERE IsLoaded = 1
-      AND VectorID IN (SELECT VectorID FROM dsa.stg_MLInputVectors WHERE GenerationTime < @cutoff);
+    WHERE VectorID IN (SELECT VectorID FROM dsa.stg_MLInputVectors WHERE GenerationTime < @cutoffLocal);
 
-    DELETE FROM dsa.stg_MLInputVectors WHERE GenerationTime < @cutoff;
+    DELETE FROM dsa.stg_MLInputVectors WHERE GenerationTime < @cutoffLocal;
 
+    -- Takze odpowiedzi nieprzetworzone (cykle zakonczone bledem), inaczej rosna bez konca
     DELETE FROM dsa.stg_ParsedMeasurements
-    WHERE ResponseID IN (SELECT ResponseID FROM dsa.stg_RawApiResponse
-                         WHERE IsProcessed = 1 AND RequestTimestamp < @cutoff);
+    WHERE ResponseID IN (SELECT ResponseID FROM dsa.stg_RawApiResponse WHERE RequestTimestamp < @cutoff);
 
-    DELETE FROM dsa.stg_RawApiResponse WHERE IsProcessed = 1 AND RequestTimestamp < @cutoff;
+    DELETE FROM dsa.stg_RawApiResponse WHERE RequestTimestamp < @cutoff;
 END;
 GO
 

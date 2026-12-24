@@ -7,11 +7,11 @@ dw.Fact_Zjawiska_Historyczne, a takze raportuje statystyki ground truth.
 """
 
 from __future__ import annotations
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import text
 
-from db import get_engine, ensure_time_key, round_to_15min
+from db import ensure_time_key, now_local, round_to_15min
 
 
 def _detect_live_events(row: dict) -> list[int]:
@@ -36,7 +36,7 @@ def _detect_live_events(row: dict) -> list[int]:
 
 def verify_online(engine, lookback_hours: int = 3) -> int:
     """Skanuje ostatnie pomiary w DW i zapisuje potwierdzone zjawiska do Fact_Zjawiska_Historyczne."""
-    cutoff = datetime.now() - timedelta(hours=lookback_hours)
+    cutoff = now_local() - timedelta(hours=lookback_hours)
     tk_cache: dict = {}
     inserted = 0
 
@@ -105,9 +105,3 @@ def get_dw_verification_summary(engine) -> dict:
         "by_category": {r[0]: int(r[1]) for r in by_cat},
         "matched_predictions_1h": int(acc_pairs),
     }
-
-
-if __name__ == "__main__":
-    eng = get_engine()
-    verify_online(eng)
-    print(get_dw_verification_summary(eng))

@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-# Kolejnosc wykonania (zaleznosci: audyt przed procedurami)
+# Kolejnosc wykonania (zaleznosci: audyt przed procedurami, 14 przed widokami)
 $scripts = @(
     "01_create_schemas.sql",
     "02_create_dsa_tables.sql",
@@ -22,6 +22,7 @@ $scripts = @(
     "04_create_dw_facts.sql",
     "05_create_indexes.sql",
     "10_create_audit_tables.sql",
+    "14_data_source.sql",
     "06_create_views.sql",
     "07_create_procedures.sql",
     "08_seed_dimensions.sql",

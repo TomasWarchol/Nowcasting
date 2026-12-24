@@ -20,6 +20,31 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_stg_RawApi_IsProcessed
         WHERE IsProcessed = 0;
 GO
 
+-- Cache prognozy Open-Meteo (najnowsza odpowiedz per lokalizacja) i czas pobrania ostrzezen
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_stg_RawApi_Source_Time')
+    CREATE NONCLUSTERED INDEX IX_stg_RawApi_Source_Time
+        ON dsa.stg_RawApiResponse (SourceAPI, RequestTimestamp)
+        INCLUDE (Latitude, Longitude);
+GO
+
+-- Retencja i odczyt najnowszego cyklu
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_stg_MLInput_GenerationTime')
+    CREATE NONCLUSTERED INDEX IX_stg_MLInput_GenerationTime
+        ON dsa.stg_MLInputVectors (GenerationTime);
+GO
+
+-- Klucz obcy do wektorow (bez indeksu usuwanie wektorow skanuje wszystkie predykcje)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_stg_MLPred_VectorID')
+    CREATE NONCLUSTERED INDEX IX_stg_MLPred_VectorID
+        ON dsa.stg_MLPredictions (VectorID);
+GO
+
+-- ---- DW: Dim_Czas (filtry po czasie w widokach i endpointach) ----
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Czas_FullDateTime')
+    CREATE NONCLUSTERED INDEX IX_Czas_FullDateTime
+        ON dw.Dim_Czas (FullDateTime);
+GO
+
 -- ---- DW: Dim_Lokalizacja (indeks przestrzenny) ----
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'SIX_Lokalizacja_GeoPoint')
     CREATE SPATIAL INDEX SIX_Lokalizacja_GeoPoint

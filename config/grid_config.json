@@ -1,9 +1,9 @@
 {
-  "description": "Gesta siatka geograficzna Polski (~280 miast i punktow siatki)",
+  "description": "Gesta siatka geograficzna Polski (212 miast i 26 punktow siatki)",
   "mode": "cities_and_dense_grid",
   "country": "Polska",
   "source_table": "dw.Dim_Lokalizacja",
-  "expected_points": 280,
+  "expected_points": 238,
   "batch_size": 60,
   "full_grid_reference": {
     "lat_range": [49.08, 54.80],

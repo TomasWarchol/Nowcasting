@@ -8,11 +8,11 @@ Wersja zoptymalizowana pod kilkaset punktow siatki (masowe executemany + wstepny
 from __future__ import annotations
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text, bindparam
 
-from db import get_engine
+from db import CONFIG, to_local
 
 HORIZONS = ["+0h", "+1h", "+2h", "+3h"]
 
@@ -23,15 +23,6 @@ def _fnum(d, key):
         return None if v is None else float(v)
     except (TypeError, ValueError):
         return None
-
-
-def _nearest_location(locs, lat, lon):
-    best, bd = None, 1e18
-    for loc_id, la, lo in locs:
-        d = (la - lat) ** 2 + (lo - lon) ** 2
-        if d < bd:
-            best, bd = loc_id, d
-    return best
 
 
 def _valid(v, lo, hi):
@@ -77,13 +68,38 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def _prepare_imgw_index(imgw_stations: list[dict]) -> list[tuple[float, float, dict]]:
+# Pola stacji IMGW uzywane w systemie; kazde ma obok pole `<nazwa>_data` z czasem pomiaru (UTC)
+IMGW_FIELDS = ("opad_10min", "wiatr_poryw_10min", "wiatr_predkosc_maksymalna",
+               "temperatura_powietrza", "wilgotnosc_wzgledna")
+
+
+def _drop_stale_values(st: dict, t0: datetime, max_age_min: float) -> dict:
+    """Usuwa pomiary starsze niz max_age_min: API zwraca ostatnia znana wartosc takze dla czujnikow,
+    ktore milcza od godzin albo miesiecy (stary poryw wygladalby jak biezacy)."""
+    ref = t0.astimezone(timezone.utc).replace(tzinfo=None)
+    out = dict(st)
+    for k in IMGW_FIELDS:
+        ts = st.get(f"{k}_data")
+        if st.get(k) is None or ts is None:
+            continue
+        try:
+            age = ref - datetime.fromisoformat(str(ts))
+        except ValueError:
+            age = None
+        if age is None or not timedelta(minutes=-15) <= age <= timedelta(minutes=max_age_min):
+            out[k] = None
+    return out
+
+
+def _prepare_imgw_index(imgw_stations: list[dict], t0: datetime | None = None,
+                        max_age_min: float = 60.0) -> list[tuple[float, float, dict]]:
     out = []
     for st in imgw_stations or []:
         try:
-            out.append((float(st["lat"]), float(st["lon"]), st))
+            lat, lon = float(st["lat"]), float(st["lon"])
         except (KeyError, TypeError, ValueError):
             continue
+        out.append((lat, lon, _drop_stale_values(st, t0, max_age_min) if t0 else st))
     return out
 
 
@@ -140,164 +156,116 @@ def _match_imgw_meteo(lat: float, lon: float, imgw_stations: list,
     }
 
 
-def _hourly_at(hourly: dict, idx: int) -> dict:
-    return {k: vals[idx] for k, vals in hourly.items()
-            if isinstance(vals, list) and 0 <= idx < len(vals)}
+def _build_vectors(loc_id: int, gen_time: datetime, steps: list[dict], obs: dict) -> list[dict]:
+    """Wektory +0h..+3h. `steps` = kroki [t0-1h, t0, .., t0+3h]; `obs` nadpisuje krok t0 obserwacjami.
+    Braki zostaja NULL (0 byloby pomiarem, a nie brakiem) - neutralna wartosc dobiera serwis ML."""
+    vectors = []
+    for h, fp in enumerate(HORIZONS):
+        prev, src = steps[h], {**steps[h + 1], **(obs if h == 0 else {})}
+        temp = _valid(_fnum(src, "temperature_2m"), -50, 60)
+        hum = _valid(_fnum(src, "relative_humidity_2m"), 0, 100)
+        pres = _valid(_fnum(src, "pressure_msl"), 850, 1100)
+        ws = _valid(_fnum(src, "wind_speed_10m"), 0, 300)
+        wg = _valid(_fnum(src, "wind_gusts_10m"), 0, 400)
+        cape = _valid(_fnum(src, "cape"), 0, 8000)
+        cin = _normalize_cin(_fnum(src, "convective_inhibition"))
+        dew = _fnum(src, "dew_point_2m")
+        shear = _calc_wind_shear_0_6km_ms(
+            ws, _fnum(src, "wind_direction_10m"),
+            _fnum(src, "wind_speed_500hPa"), _fnum(src, "wind_direction_500hPa"))
+        if shear is None and ws is not None and wg is not None:
+            shear = max((wg - ws) / 3.6, 0.0)
+
+        def trend(value, key):
+            before = _fnum(prev, key)
+            return round(value - before, 2) if value is not None and before is not None else 0.0
+
+        vectors.append({
+            "loc": loc_id, "gt": gen_time, "fp": fp,
+            "temp": temp, "hum": hum, "pres": pres,
+            "ptrend": trend(pres, "pressure_msl"), "ws": ws, "wg": wg, "shear": shear,
+            "pr": _valid(_fnum(src, "precipitation"), 0, 500),
+            "cape": cape, "li": _valid(_fnum(src, "lifted_index"), -20, 20), "cin": cin,
+            "cc": _valid(_fnum(src, "cloud_cover"), 0, 100),
+            "ddep": temp - dew if temp is not None and dew is not None else None,
+            "htrend": trend(hum, "relative_humidity_2m"), "ttrend": trend(temp, "temperature_2m"),
+            "ratio": cape / (abs(cin or 0.0) + 1.0) if cape is not None else None,
+        })
+    return vectors
 
 
-def _find_i0(hourly: dict, ref_dt: datetime) -> int | None:
-    times = hourly.get("time") or []
-    if not times:
-        return None
-    return min(range(len(times)), key=lambda i: abs(datetime.fromisoformat(times[i]) - ref_dt))
+def _discard_unfinished(conn) -> None:
+    """Staging po przerwanym cyklu jest porzucany: inaczej jego wektory i pomiary dolaczylyby
+    do biezacego cyklu. Bezpieczne, bo cykl trzyma blokade (db.cycle_lock)."""
+    conn.execute(text("DELETE FROM dsa.stg_MLPredictions WHERE IsLoaded = 0"))
+    conn.execute(text("""
+        DELETE v FROM dsa.stg_MLInputVectors v
+        WHERE v.IsSent = 0
+          AND NOT EXISTS (SELECT 1 FROM dsa.stg_MLPredictions p WHERE p.VectorID = v.VectorID)
+    """))
+    conn.execute(text("DELETE FROM dsa.stg_ParsedMeasurements"))
 
 
-def transform(engine) -> tuple[int, int]:
+def _take_imgw_batch(conn, t0: datetime) -> list:
+    """Najnowszy nieprzetworzony batch stacji IMGW (starsze tylko oznaczamy jako przetworzone)."""
+    row = conn.execute(text("""
+        SELECT TOP 1 RawJSON FROM dsa.stg_RawApiResponse
+        WHERE IsProcessed = 0 AND SourceAPI = 'IMGW_Meteo_Batch'
+        ORDER BY ResponseID DESC
+    """)).fetchone()
+    if not row:
+        return []
+    conn.execute(text("""
+        UPDATE dsa.stg_RawApiResponse SET IsProcessed = 1, ProcessedTimestamp = SYSDATETIME()
+        WHERE IsProcessed = 0 AND SourceAPI = 'IMGW_Meteo_Batch'
+    """))
+    return _prepare_imgw_index(json.loads(row[0]), t0,
+                               float(CONFIG["imgw"].get("max_observation_age_minutes", 60)))
+
+
+def transform(engine, batch) -> tuple[int, int]:
+    """Przetwarza prognoze jednego cyklu (extract.NwpBatch) i biezace obserwacje IMGW."""
+    gen_time = to_local(batch.t0).replace(microsecond=0)
     with engine.begin() as conn:
-        locs = [(r[0], float(r[1]), float(r[2])) for r in conn.execute(text(
-            "SELECT LocationID, Latitude, Longitude FROM dw.Dim_Lokalizacja WHERE IsActive=1")).fetchall()]
-
-        imgw_rows = conn.execute(text("""
-            SELECT ResponseID, RawJSON FROM dsa.stg_RawApiResponse
-            WHERE IsProcessed = 0 AND SourceAPI = 'IMGW_Meteo_Batch'
-            ORDER BY ResponseID DESC
-        """)).fetchall()
-        imgw_index = _prepare_imgw_index(json.loads(imgw_rows[0][1])) if imgw_rows else []
-        if imgw_rows:
-            ir_ids = [int(r[0]) for r in imgw_rows]
-            conn.execute(
-                text("UPDATE dsa.stg_RawApiResponse SET IsProcessed = 1, ProcessedTimestamp = SYSDATETIME() WHERE ResponseID IN :ids")
-                .bindparams(bindparam("ids", expanding=True)),
-                {"ids": ir_ids})
-
-        raws = conn.execute(text("""
-            SELECT ResponseID, Latitude, Longitude, RawJSON
-            FROM dsa.stg_RawApiResponse
-            WHERE IsProcessed = 0 AND SourceAPI = 'OpenMeteo'
-        """)).fetchall()
-
-        prev = {r[0]: (r[1], r[2], r[3]) for r in conn.execute(text("""
-            WITH r AS (
-                SELECT LocationID, Pressure_hPa, Temperature_C, Humidity_Pct,
-                       ROW_NUMBER() OVER (PARTITION BY LocationID ORDER BY TimeKey DESC) rn
-                FROM dw.Fact_Pomiary_API)
-            SELECT LocationID, Pressure_hPa, Temperature_C, Humidity_Pct FROM r WHERE rn = 1
-        """)).fetchall()}
+        _discard_unfinished(conn)
+        imgw_index = _take_imgw_batch(conn, batch.t0) if batch.data_source == "LIVE" else []
 
         parsed_rows: list[dict] = []
         vector_rows: list[dict] = []
-        processed_ids: list[int] = []
 
-        for resp_id, lat, lon, raw in raws:
-            bundle = json.loads(raw)
-            cur = bundle.get("current", {})
-            hourly = bundle.get("hourly") or {}
-            loc_id = _nearest_location(locs, float(lat), float(lon))
-            mtime_str = cur.get("time")
-            mtime = datetime.fromisoformat(mtime_str) if mtime_str else datetime.now()
-            i0 = _find_i0(hourly, mtime)
-            hr0 = _hourly_at(hourly, i0) if i0 is not None else {}
+        for item in batch.items:
+            steps = [{k: v[i] for k, v in item["window"].items()} for i in range(len(HORIZONS) + 1)]
+            cur = steps[1]
+            imgw = _match_imgw_meteo(item["lat"], item["lon"], imgw_index, max_km=30.0)
 
-            imgw = _match_imgw_meteo(float(lat), float(lon), imgw_index, max_km=30.0)
-
-            temp_om = _valid(_fnum(cur, "temperature_2m"), -50, 60)
-            hum_om = _valid(_fnum(cur, "relative_humidity_2m"), 0, 100)
-            ws_om = _valid(_fnum(cur, "wind_speed_10m"), 0, 300)
-            wg_om = _valid(_fnum(cur, "wind_gusts_10m"), 0, 400)
-            pr_om = _valid(_fnum(cur, "precipitation"), 0, 500)
-
-            temp, hum, wg, pr = temp_om, hum_om, wg_om, pr_om
+            wg = _valid(_fnum(cur, "wind_gusts_10m"), 0, 400)
+            pr = _valid(_fnum(cur, "precipitation"), 0, 500)
             if imgw:
                 if imgw["wiatr_poryw_kmh"] is not None:
-                    wg = max(wg_om or 0.0, imgw["wiatr_poryw_kmh"])
+                    wg = _valid(max(wg or 0.0, imgw["wiatr_poryw_kmh"]), 0, 400)
                 if imgw["opad_10min"] is not None and imgw["opad_10min"] > 0:
-                    pr = max(pr_om or 0.0, round(imgw["opad_10min"] * 6.0, 2))
-                if temp is None and imgw["temperatura"] is not None:
-                    temp = _valid(imgw["temperatura"], -50, 60)
-                if hum is None and imgw["wilgotnosc"] is not None:
-                    hum = _valid(imgw["wilgotnosc"], 0, 100)
+                    pr = _valid(max(pr or 0.0, round(imgw["opad_10min"] * 6.0, 2)), 0, 500)
 
-            dew = _fnum(cur, "dew_point_2m")
-            ddep = (temp - dew) if (temp is not None and dew is not None) else None
-            cin_norm = _normalize_cin(_fnum(cur, "convective_inhibition"))
-            wd10 = _valid(_fnum(cur, "wind_direction_10m"), 0, 360)
-            shear06 = _calc_wind_shear_0_6km_ms(
-                ws_om, wd10, _fnum(hr0, "wind_speed_500hPa"), _fnum(hr0, "wind_direction_500hPa"))
-            lapse = _calc_lapse_rate_850_500(_fnum(hr0, "temperature_850hPa"), _fnum(hr0, "temperature_500hPa"))
-
+            vectors = _build_vectors(item["location_id"], gen_time, steps,
+                                     {"wind_gusts_10m": wg, "precipitation": pr})
+            now = vectors[0]
             parsed_rows.append({
-                "r": resp_id, "loc": loc_id, "mt": mtime,
-                "temp": temp, "hum": hum,
-                "pres": _valid(_fnum(cur, "pressure_msl"), 850, 1100),
-                "ws": ws_om, "wd": wd10, "wg": wg, "pr": pr,
-                "cape": _valid(_fnum(cur, "cape"), 0, 8000),
-                "li": _valid(_fnum(cur, "lifted_index"), -20, 20),
-                "cin": cin_norm,
-                "cc": _valid(_fnum(cur, "cloud_cover"), 0, 100),
-                "dp": dew, "wc": cur.get("weather_code"),
-                "sh": shear06, "lr": lapse,
+                "r": item["response_id"], "loc": item["location_id"], "mt": gen_time,
+                "temp": now["temp"], "hum": now["hum"], "pres": now["pres"],
+                "ws": now["ws"], "wd": _valid(_fnum(cur, "wind_direction_10m"), 0, 360),
+                "wg": now["wg"], "pr": now["pr"], "cape": now["cape"], "li": now["li"],
+                "cin": now["cin"], "cc": now["cc"],
+                "dp": _fnum(cur, "dew_point_2m"), "wc": cur.get("weather_code"),
+                "sh": _calc_wind_shear_0_6km_ms(
+                    now["ws"], _fnum(cur, "wind_direction_10m"),
+                    _fnum(cur, "wind_speed_500hPa"), _fnum(cur, "wind_direction_500hPa")),
+                "lr": _calc_lapse_rate_850_500(
+                    _fnum(cur, "temperature_850hPa"), _fnum(cur, "temperature_500hPa")),
                 "ist": imgw["station_name"] if imgw else None,
                 "ipr": imgw["opad_10min"] if imgw else None,
                 "ig": imgw["wiatr_poryw_kmh"] if imgw else None,
             })
-
-            p_prev = prev.get(loc_id)
-            for h_idx, fp in enumerate(HORIZONS):
-                if h_idx == 0:
-                    src = cur
-                    hr_prev = _hourly_at(hourly, i0 - 1) if (i0 is not None and i0 > 0) else {}
-                    t_h, h_h, wg_h, pr_h = temp, hum, wg, pr
-                    ddep_h, cin_h, shear_h = ddep, cin_norm, shear06
-                else:
-                    ti = (i0 + h_idx) if i0 is not None else None
-                    src = _hourly_at(hourly, ti) if ti is not None else cur
-                    if not src:
-                        src = cur
-                    hr_prev = _hourly_at(hourly, ti - 1) if (ti is not None and ti > 0) else {}
-                    t_h = _valid(_fnum(src, "temperature_2m"), -50, 60)
-                    h_h = _valid(_fnum(src, "relative_humidity_2m"), 0, 100)
-                    wg_h = _valid(_fnum(src, "wind_gusts_10m"), 0, 400)
-                    pr_h = _valid(_fnum(src, "precipitation"), 0, 500)
-                    dew_h = _fnum(src, "dew_point_2m")
-                    ddep_h = (t_h - dew_h) if (t_h is not None and dew_h is not None) else ddep
-                    cin_h = _normalize_cin(_fnum(src, "convective_inhibition"))
-                    if cin_h is None:
-                        cin_h = cin_norm
-                    shear_h = _calc_wind_shear_0_6km_ms(
-                        _fnum(src, "wind_speed_10m"), _fnum(src, "wind_direction_10m"),
-                        _fnum(src, "wind_speed_500hPa"), _fnum(src, "wind_direction_500hPa"),
-                    )
-
-                ws_h = _fnum(src, "wind_speed_10m") or 0.0
-                wg_val = wg_h if wg_h is not None else (_fnum(src, "wind_gusts_10m") or 0.0)
-                cape_h = _fnum(src, "cape") or 0.0
-                cin_val = cin_h if cin_h is not None else 0.0
-                pres_h = _fnum(src, "pressure_msl")
-
-                if hr_prev:
-                    pp, tp, hp = _fnum(hr_prev, "pressure_msl"), _fnum(hr_prev, "temperature_2m"), _fnum(hr_prev, "relative_humidity_2m")
-                    pres_trend = (pres_h - pp) if (pres_h is not None and pp is not None) else 0.0
-                    temp_trend = (t_h - tp) if (t_h is not None and tp is not None) else 0.0
-                    hum_trend = (h_h - hp) if (h_h is not None and hp is not None) else 0.0
-                elif p_prev and h_idx == 0:
-                    pres_trend = (float(pres_h) - float(p_prev[0])) if (p_prev[0] is not None and pres_h is not None) else 0.0
-                    temp_trend = (float(t_h) - float(p_prev[1])) if (p_prev[1] is not None and t_h is not None) else 0.0
-                    hum_trend = (float(h_h) - float(p_prev[2])) if (p_prev[2] is not None and h_h is not None) else 0.0
-                else:
-                    pres_trend = temp_trend = hum_trend = 0.0
-
-                wind_shear = shear_h if shear_h is not None else max((wg_val - ws_h) / 3.6, 0.0)
-                vector_rows.append({
-                    "loc": loc_id, "gt": mtime, "fp": fp,
-                    "temp": t_h, "hum": h_h, "pres": pres_h,
-                    "ptrend": round(pres_trend, 2), "ws": ws_h, "wg": wg_val, "shear": wind_shear,
-                    "pr": pr_h, "cape": cape_h, "li": _fnum(src, "lifted_index"), "cin": cin_val,
-                    "cc": _fnum(src, "cloud_cover"), "ddep": ddep_h,
-                    "htrend": round(hum_trend, 2), "ttrend": round(temp_trend, 2),
-                    "ratio": cape_h / (abs(cin_val) + 1.0),
-                })
-
-            processed_ids.append(int(resp_id))
+            vector_rows.extend({**v, "ds": batch.data_source} for v in vectors)
 
         if parsed_rows:
             sql_parsed = text("""
@@ -319,25 +287,23 @@ def transform(engine) -> tuple[int, int]:
                     (LocationID, GenerationTime, ForecastPeriod, Temperature_C, Humidity_Pct,
                      Pressure_hPa, PressureTrend_hPa, WindSpeed_kmh, WindGusts_kmh, WindShear,
                      Precipitation_mm, CAPE_Jkg, LiftedIndex, CIN_Jkg, CloudCover_Pct,
-                     DewPointDepression, HumidityTrend, TemperatureTrend, CAPE_CIN_Ratio)
+                     DewPointDepression, HumidityTrend, TemperatureTrend, CAPE_CIN_Ratio,
+                     DataSource)
                 VALUES (:loc,:gt,:fp,:temp,:hum,:pres,:ptrend,:ws,:wg,:shear,:pr,
-                        :cape,:li,:cin,:cc,:ddep,:htrend,:ttrend,:ratio)
+                        :cape,:li,:cin,:cc,:ddep,:htrend,:ttrend,:ratio,:ds)
             """)
             for i in range(0, len(vector_rows), 1000):
                 conn.execute(sql_vec, vector_rows[i:i + 1000])
 
+        processed_ids = [item["response_id"] for item in batch.items]
         if processed_ids:
             sql_upd = text("""
                 UPDATE dsa.stg_RawApiResponse
                 SET IsProcessed = 1, ProcessedTimestamp = SYSDATETIME()
-                WHERE ResponseID IN :ids
+                WHERE IsProcessed = 0 AND ResponseID IN :ids
             """).bindparams(bindparam("ids", expanding=True))
             for i in range(0, len(processed_ids), 500):
                 conn.execute(sql_upd, {"ids": processed_ids[i:i + 500]})
 
     print(f"  [transform] sparsowano {len(parsed_rows)} pomiarow + {len(vector_rows)} wektorow ML (per horyzont)")
     return len(parsed_rows), len(vector_rows)
-
-
-if __name__ == "__main__":
-    transform(get_engine())

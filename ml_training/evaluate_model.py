@@ -16,11 +16,10 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import (roc_auc_score, f1_score, precision_score,
                              recall_score, brier_score_loss)
-import joblib
 
-from data_preparation import build_dataset, make_splits, CATEGORIES, LABEL_NAMES
+from data_preparation import build_dataset, make_splits, CATEGORIES
+from verification import load_v1
 
-MODEL_PATH = Path(__file__).resolve().parent.parent / "ml_service" / "models" / "model_v1.pkl"
 REPORT_PATH = Path(__file__).resolve().parent / "evaluation_report.md"
 
 
@@ -49,19 +48,21 @@ def reliability(y, proba, bins=5):
 
 
 def main():
-    art = joblib.load(MODEL_PATH)
-    X, y_by_h = build_dataset(n=40000, seed=42)
+    art = load_v1()
+    X, y_by_h = build_dataset()
     _, _, idx_te = make_splits(X, y_by_h["+0h"], seed=42)
     X_te = X.loc[idx_te]
 
     lines = ["# Raport ewaluacji modelu nowcastingu", "",
-             f"Wersja modelu: **{art['version']}**  |  Zbior testowy: **{len(X_te)}** probek", ""]
+             f"Wersja modelu: **{art['version']}**  |  Zbior testowy: **{len(X_te)}** probek", "",
+             "_Dane syntetyczne: metryki mierza odtworzenie zalozonych w generatorze zaleznosci, "
+             "a nie umiejetnosc prognozowania rzeczywistej pogody (ta: real_evaluation_report.md)._", ""]
 
     for h in art["horizons"]:
         Y = y_by_h[h]
         lines += [f"## Horyzont {h}", "",
-                  "| Kategoria | ROC-AUC | F1@0.5 | P@0.5 | R@0.5 | best_thr | F1@best | Brier |",
-                  "|-----------|---------|--------|-------|-------|----------|---------|-------|"]
+                  "| Kategoria | Czestosc | ROC-AUC | F1@0.5 | P@0.5 | R@0.5 | best_thr | F1@best | Brier |",
+                  "|-----------|----------|---------|--------|-------|-------|----------|---------|-------|"]
         aucs = []
         for cat_id, clf in zip(sorted(CATEGORIES), art["models"][h]):
             name = CATEGORIES[cat_id]
@@ -73,7 +74,7 @@ def main():
             bt, bf1 = best_threshold(y_te, proba)
             brier = brier_score_loss(y_te, proba)
             lines.append(
-                f"| {name} | {auc:.3f} | {f1_score(y_te,pred,zero_division=0):.3f} | "
+                f"| {name} | {y_te.mean():.2%} | {auc:.3f} | {f1_score(y_te,pred,zero_division=0):.3f} | "
                 f"{precision_score(y_te,pred,zero_division=0):.3f} | "
                 f"{recall_score(y_te,pred,zero_division=0):.3f} | {bt:.2f} | {bf1:.3f} | {brier:.4f} |")
         lines += ["", f"**Macro ROC-AUC ({h}): {np.mean(aucs):.3f}**", ""]
