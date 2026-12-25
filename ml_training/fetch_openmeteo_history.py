@@ -3,8 +3,12 @@ fetch_openmeteo_history.py
 ==========================
 Pobiera historyczne prognozy NWP z Open-Meteo Historical Forecast API
 (https://historical-forecast-api.open-meteo.com/v1/forecast, models=best_match)
-w kwartalnych paczkach po 5 geograficznie zroznicowanych stacji z imgw_synop_labels.csv.
-Obsluguje wznawialny cache na dysku oraz retry z backoffem.
+dla geograficznie zroznicowanych stacji z imgw_synop_labels.csv.
+
+Porcja = jedna stacja x jeden miesiac (wieksze zapytania koncza sie timeoutem). Kazda porcja
+trafia do cache'u na dysku, wiec przerwane pobieranie mozna po prostu uruchomic ponownie.
+Czas jest w UTC (kolumna `time_utc`), tak jak w archiwum IMGW: z timezone=Europe/Warsaw to API
+zwraca jeden staly offset dla calego okresu, co przesuwa cechy wzgledem etykiet o godzine.
 
 Uzycie:
   python ml_training/fetch_openmeteo_history.py --year 2024 --max-stations 10
@@ -12,7 +16,9 @@ Uzycie:
 
 from __future__ import annotations
 import argparse
+import calendar
 import math
+import os
 import time
 from pathlib import Path
 
@@ -32,6 +38,7 @@ HOURLY_VARS = [
     "wind_speed_500hPa", "wind_direction_500hPa",
     "temperature_850hPa", "temperature_500hPa",
 ]
+MAX_ATTEMPTS = 5
 
 
 def _haversine(la1: float, lo1: float, la2: float, lo2: float) -> float:
@@ -44,8 +51,8 @@ def _haversine(la1: float, lo1: float, la2: float, lo2: float) -> float:
 def select_diverse_stations(labels: pd.DataFrame, max_stations: int) -> pd.DataFrame:
     """Zachlannie wybiera stacje o najwiekszej roznorodnosci geograficznej (farthest-first)."""
     ev_cols = ["thunderstorm", "heavy_rain", "hail", "hurricane_wind", "tornado"]
-    labels["events"] = labels[ev_cols].sum(axis=1)
-    grp = (labels.dropna(subset=["latitude", "longitude"])
+    grp = (labels.assign(events=labels[ev_cols].sum(axis=1))
+           .dropna(subset=["latitude", "longitude"])
            .groupby(["station_code", "station_name", "latitude", "longitude"], as_index=False)["events"]
            .sum()
            .sort_values("events", ascending=False)
@@ -71,86 +78,76 @@ def select_diverse_stations(labels: pd.DataFrame, max_stations: int) -> pd.DataF
     return grp.iloc[chosen].reset_index(drop=True)
 
 
-def fetch_batch_quarter(client: httpx.Client, batch_df: pd.DataFrame,
-                        start_date: str, end_date: str, batch_id: int, q_name: str) -> pd.DataFrame:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = CACHE_DIR / f"batch{batch_id}_{q_name}_{len(batch_df)}st.csv"
-    if cache_file.exists():
-        return pd.read_csv(cache_file)
-
-    lats = ",".join(str(round(float(x), 4)) for x in batch_df["latitude"])
-    lons = ",".join(str(round(float(x), 4)) for x in batch_df["longitude"])
-    codes = [str(x) for x in batch_df["station_code"]]
-
-    last_err = None
-    data = None
-    for attempt in range(3):
+def _get_json(client: httpx.Client, params: dict) -> dict:
+    """GET z ponawianiem; 4xx inne niz 429 to zle zapytanie, wiec bez ponawiania."""
+    for attempt in range(MAX_ATTEMPTS):
         try:
-            r = client.get(HIST_URL, params={
-                "latitude": lats, "longitude": lons,
-                "start_date": start_date, "end_date": end_date,
-                "models": "best_match",
-                "hourly": ",".join(HOURLY_VARS),
-                "timezone": "Europe/Warsaw",
-            }, timeout=90.0)
-            if r.status_code in (429, 500, 502, 503, 504):
-                raise httpx.HTTPStatusError(f"HTTP {r.status_code}", request=r.request, response=r)
+            r = client.get(HIST_URL, params=params)
             r.raise_for_status()
-            data = r.json()
-            break
-        except Exception as e:
-            last_err = e
+            return r.json()
+        except httpx.HTTPError as e:
+            permanent = (isinstance(e, httpx.HTTPStatusError)
+                         and e.response.status_code < 500 and e.response.status_code != 429)
+            if permanent or attempt == MAX_ATTEMPTS - 1:
+                raise
             time.sleep(2.0 * (2 ** attempt))
-    if data is None:
-        raise last_err
+    raise AssertionError("nieosiagalne")
 
-    items = data if isinstance(data, list) else [data]
-    frames = []
-    for code, item in zip(codes, items):
-        df = pd.DataFrame(item.get("hourly", {}))
-        df["station_code"] = code
-        frames.append(df)
-    out = pd.concat(frames, ignore_index=True)
-    out.to_csv(cache_file, index=False)
-    return out
+
+def fetch_station_month(client: httpx.Client, code: str, lat: float, lon: float,
+                        year: int, month: int) -> tuple[pd.DataFrame, bool]:
+    """Zwraca (dane, czy_z_cache)."""
+    cache_file = CACHE_DIR / f"{code}_{year}-{month:02d}_utc.csv"
+    if cache_file.exists():
+        cached = pd.read_csv(cache_file, dtype={"station_code": str})
+        if {"time_utc", *HOURLY_VARS} <= set(cached.columns):
+            return cached, True
+
+    data = _get_json(client, {
+        "latitude": round(lat, 4), "longitude": round(lon, 4),
+        "start_date": f"{year}-{month:02d}-01",
+        "end_date": f"{year}-{month:02d}-{calendar.monthrange(year, month)[1]}",
+        "models": "best_match", "hourly": ",".join(HOURLY_VARS), "timezone": "GMT",
+    })
+    df = pd.DataFrame(data["hourly"]).rename(columns={"time": "time_utc"})
+    df["station_code"] = code
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = cache_file.with_suffix(".tmp")
+    df.to_csv(tmp, index=False)
+    os.replace(tmp, cache_file)   # przerwany zapis nie zostawia niepelnej porcji
+    return df, False
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--year", type=int, default=2024)
     ap.add_argument("--max-stations", type=int, default=10)
-    ap.add_argument("--batch-size", type=int, default=5)
     a = ap.parse_args()
 
     if not LABELS_CSV.exists():
         raise FileNotFoundError(f"Najpierw uruchom fetch_imgw_history.py (brak {LABELS_CSV})")
 
-    labels = pd.read_csv(LABELS_CSV)
+    labels = pd.read_csv(LABELS_CSV, dtype={"station_code": str})
     stations = select_diverse_stations(labels, a.max_stations)
     print(f"Wybrano {len(stations)} stacji: {', '.join(stations['station_name'].tolist())}")
 
-    quarters = [
-        ("Q1", f"{a.year}-01-01", f"{a.year}-03-31"),
-        ("Q2", f"{a.year}-04-01", f"{a.year}-06-30"),
-        ("Q3", f"{a.year}-07-01", f"{a.year}-09-30"),
-        ("Q4", f"{a.year}-10-01", f"{a.year}-12-31"),
-    ]
-
     frames = []
-    with httpx.Client(timeout=90.0) as client:
-        for b_idx, start in enumerate(range(0, len(stations), a.batch_size), start=1):
-            sub = stations.iloc[start:start + a.batch_size]
-            for q_name, s_dt, e_dt in quarters:
-                t0 = time.perf_counter()
-                df = fetch_batch_quarter(client, sub, s_dt, e_dt, b_idx, q_name)
+    with httpx.Client(timeout=60.0) as client:
+        for st in stations.itertuples(index=False):
+            t0, downloaded = time.perf_counter(), 0
+            for month in range(1, 13):
+                df, cached = fetch_station_month(
+                    client, st.station_code, float(st.latitude), float(st.longitude), a.year, month)
                 frames.append(df)
-                print(f"  [batch {b_idx} {q_name}] {len(sub)} stacji -> {len(df)} wierszy ({time.perf_counter()-t0:.1f}s)")
-                time.sleep(0.6)
+                if not cached:
+                    downloaded += 1
+                    time.sleep(0.6)
+            print(f"  {st.station_name}: pobrano {downloaded}, z cache {12 - downloaded} miesiecy "
+                  f"({time.perf_counter() - t0:.1f}s)", flush=True)
 
-    if frames:
-        out = pd.concat(frames, ignore_index=True)
-        out.to_csv(OUT_FEATURES, index=False)
-        print(f"Zapisano cechy historyczne ({len(out)} wierszy) -> {OUT_FEATURES}")
+    out = pd.concat(frames, ignore_index=True)
+    out.to_csv(OUT_FEATURES, index=False)
+    print(f"Zapisano cechy historyczne ({len(out)} wierszy) -> {OUT_FEATURES}")
 
 
 if __name__ == "__main__":

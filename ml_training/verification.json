@@ -3,158 +3,158 @@
   "horizons": {
     "+0h": {
       "heavy_rain": {
-        "POD": 0.057,
-        "FAR": 0.528,
-        "CSI": 0.054,
-        "BSS": 0.058,
-        "base_rate": 0.0493,
-        "hits": 17,
-        "false_alarms": 19,
-        "misses": 279
+        "POD": 0.027,
+        "FAR": 0.444,
+        "CSI": 0.027,
+        "BSS": 0.046,
+        "base_rate": 0.0204,
+        "hits": 10,
+        "false_alarms": 8,
+        "misses": 357
       },
       "hail": {
-        "POD": 0.582,
+        "POD": 0.518,
         "FAR": 0.442,
-        "CSI": 0.399,
-        "BSS": 0.415,
-        "base_rate": 0.0315,
-        "hits": 110,
-        "false_alarms": 87,
-        "misses": 79
+        "CSI": 0.367,
+        "BSS": 0.326,
+        "base_rate": 0.0093,
+        "hits": 87,
+        "false_alarms": 69,
+        "misses": 81
       },
       "thunderstorm": {
-        "POD": 0.487,
-        "FAR": 0.408,
-        "CSI": 0.365,
-        "BSS": 0.323,
-        "base_rate": 0.0637,
-        "hits": 186,
-        "false_alarms": 128,
-        "misses": 196
+        "POD": 0.375,
+        "FAR": 0.514,
+        "CSI": 0.268,
+        "BSS": 0.26,
+        "base_rate": 0.02,
+        "hits": 135,
+        "false_alarms": 143,
+        "misses": 225
       },
       "hurricane_wind": {
-        "POD": 0.225,
-        "FAR": 0.605,
-        "CSI": 0.167,
-        "BSS": 0.138,
-        "base_rate": 0.0252,
-        "hits": 34,
-        "false_alarms": 52,
-        "misses": 117
+        "POD": 0.252,
+        "FAR": 0.525,
+        "CSI": 0.197,
+        "BSS": 0.175,
+        "base_rate": 0.0384,
+        "hits": 174,
+        "false_alarms": 192,
+        "misses": 517
       },
       "tornado": {
-        "POD": 0.294,
-        "FAR": 0.821,
-        "CSI": 0.125,
-        "BSS": 0.047,
-        "base_rate": 0.0028,
-        "hits": 5,
-        "false_alarms": 23,
-        "misses": 12
+        "POD": 0.212,
+        "FAR": 0.796,
+        "CSI": 0.116,
+        "BSS": 0.064,
+        "base_rate": 0.0029,
+        "hits": 11,
+        "false_alarms": 43,
+        "misses": 41
       }
     },
     "+1h": {
       "heavy_rain": {
-        "POD": 0.022,
-        "FAR": 0.364,
-        "CSI": 0.022,
-        "BSS": 0.032,
-        "base_rate": 0.053,
-        "hits": 7,
-        "false_alarms": 4,
-        "misses": 311
+        "POD": 0.011,
+        "FAR": 0.636,
+        "CSI": 0.011,
+        "BSS": 0.024,
+        "base_rate": 0.0202,
+        "hits": 4,
+        "false_alarms": 7,
+        "misses": 359
       },
       "hail": {
-        "POD": 0.444,
-        "FAR": 0.534,
-        "CSI": 0.294,
-        "BSS": 0.296,
-        "base_rate": 0.033,
-        "hits": 88,
-        "false_alarms": 101,
-        "misses": 110
+        "POD": 0.217,
+        "FAR": 0.602,
+        "CSI": 0.163,
+        "BSS": 0.183,
+        "base_rate": 0.01,
+        "hits": 39,
+        "false_alarms": 59,
+        "misses": 141
       },
       "thunderstorm": {
-        "POD": 0.292,
-        "FAR": 0.509,
-        "CSI": 0.224,
-        "BSS": 0.168,
-        "base_rate": 0.0633,
-        "hits": 111,
-        "false_alarms": 115,
-        "misses": 269
+        "POD": 0.212,
+        "FAR": 0.44,
+        "CSI": 0.182,
+        "BSS": 0.159,
+        "base_rate": 0.0197,
+        "hits": 75,
+        "false_alarms": 59,
+        "misses": 279
       },
       "hurricane_wind": {
-        "POD": 0.061,
-        "FAR": 0.478,
-        "CSI": 0.057,
-        "BSS": 0.081,
-        "base_rate": 0.033,
-        "hits": 12,
-        "false_alarms": 11,
-        "misses": 186
+        "POD": 0.132,
+        "FAR": 0.524,
+        "CSI": 0.115,
+        "BSS": 0.103,
+        "base_rate": 0.0421,
+        "hits": 100,
+        "false_alarms": 110,
+        "misses": 658
+      },
+      "tornado": {
+        "POD": 0.02,
+        "FAR": 0.944,
+        "CSI": 0.015,
+        "BSS": -0.007,
+        "base_rate": 0.0027,
+        "hits": 1,
+        "false_alarms": 17,
+        "misses": 48
+      }
+    },
+    "+2h": {
+      "heavy_rain": {
+        "POD": 0.003,
+        "FAR": 0.75,
+        "CSI": 0.003,
+        "BSS": 0.006,
+        "base_rate": 0.0197,
+        "hits": 1,
+        "false_alarms": 3,
+        "misses": 353
+      },
+      "hail": {
+        "POD": 0.024,
+        "FAR": 0.778,
+        "CSI": 0.022,
+        "BSS": 0.059,
+        "base_rate": 0.0092,
+        "hits": 4,
+        "false_alarms": 14,
+        "misses": 161
+      },
+      "thunderstorm": {
+        "POD": 0.059,
+        "FAR": 0.58,
+        "CSI": 0.054,
+        "BSS": 0.06,
+        "base_rate": 0.0198,
+        "hits": 21,
+        "false_alarms": 29,
+        "misses": 336
+      },
+      "hurricane_wind": {
+        "POD": 0.034,
+        "FAR": 0.631,
+        "CSI": 0.032,
+        "BSS": 0.038,
+        "base_rate": 0.0391,
+        "hits": 24,
+        "false_alarms": 41,
+        "misses": 680
       },
       "tornado": {
         "POD": 0.0,
         "FAR": 1.0,
         "CSI": 0.0,
-        "BSS": 0.011,
-        "base_rate": 0.0045,
+        "BSS": 0.003,
+        "base_rate": 0.0028,
         "hits": 0,
-        "false_alarms": 2,
-        "misses": 27
-      }
-    },
-    "+2h": {
-      "heavy_rain": {
-        "POD": 0.006,
-        "FAR": 0.333,
-        "CSI": 0.006,
-        "BSS": 0.012,
-        "base_rate": 0.052,
-        "hits": 2,
-        "false_alarms": 1,
-        "misses": 310
-      },
-      "hail": {
-        "POD": 0.247,
-        "FAR": 0.586,
-        "CSI": 0.183,
-        "BSS": 0.161,
-        "base_rate": 0.0323,
-        "hits": 48,
-        "false_alarms": 68,
-        "misses": 146
-      },
-      "thunderstorm": {
-        "POD": 0.136,
-        "FAR": 0.6,
-        "CSI": 0.113,
-        "BSS": 0.076,
-        "base_rate": 0.0637,
-        "hits": 52,
-        "false_alarms": 78,
-        "misses": 330
-      },
-      "hurricane_wind": {
-        "POD": 0.005,
-        "FAR": 0.8,
-        "CSI": 0.005,
-        "BSS": 0.028,
-        "base_rate": 0.0348,
-        "hits": 1,
-        "false_alarms": 4,
-        "misses": 208
-      },
-      "tornado": {
-        "POD": 0.0,
-        "FAR": null,
-        "CSI": 0.0,
-        "BSS": -0.002,
-        "base_rate": 0.0033,
-        "hits": 0,
-        "false_alarms": 0,
-        "misses": 20
+        "false_alarms": 3,
+        "misses": 51
       }
     },
     "+3h": {
@@ -162,51 +162,51 @@
         "POD": 0.0,
         "FAR": null,
         "CSI": 0.0,
-        "BSS": 0.002,
-        "base_rate": 0.0488,
+        "BSS": 0.001,
+        "base_rate": 0.0197,
         "hits": 0,
         "false_alarms": 0,
-        "misses": 293
+        "misses": 355
       },
       "hail": {
-        "POD": 0.046,
-        "FAR": 0.55,
-        "CSI": 0.044,
-        "BSS": 0.044,
-        "base_rate": 0.0325,
-        "hits": 9,
-        "false_alarms": 11,
-        "misses": 186
+        "POD": 0.01,
+        "FAR": 0.0,
+        "CSI": 0.01,
+        "BSS": 0.034,
+        "base_rate": 0.0111,
+        "hits": 2,
+        "false_alarms": 0,
+        "misses": 197
       },
       "thunderstorm": {
-        "POD": 0.024,
-        "FAR": 0.609,
-        "CSI": 0.023,
-        "BSS": 0.018,
-        "base_rate": 0.0622,
-        "hits": 9,
-        "false_alarms": 14,
-        "misses": 364
+        "POD": 0.003,
+        "FAR": 0.5,
+        "CSI": 0.003,
+        "BSS": 0.025,
+        "base_rate": 0.0199,
+        "hits": 1,
+        "false_alarms": 1,
+        "misses": 357
       },
       "hurricane_wind": {
-        "POD": 0.006,
-        "FAR": 0.0,
-        "CSI": 0.006,
-        "BSS": 0.008,
-        "base_rate": 0.0288,
-        "hits": 1,
-        "false_alarms": 0,
-        "misses": 172
+        "POD": 0.004,
+        "FAR": 0.5,
+        "CSI": 0.004,
+        "BSS": 0.01,
+        "base_rate": 0.0401,
+        "hits": 3,
+        "false_alarms": 3,
+        "misses": 718
       },
       "tornado": {
         "POD": 0.0,
         "FAR": null,
         "CSI": 0.0,
-        "BSS": -0.0,
-        "base_rate": 0.0035,
+        "BSS": 0.0,
+        "base_rate": 0.0031,
         "hits": 0,
         "false_alarms": 0,
-        "misses": 21
+        "misses": 56
       }
     }
   }

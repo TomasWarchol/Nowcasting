@@ -1,227 +1,340 @@
 {
   "model_version": "v2_real",
-  "source": "IMGW terminowe/synop 2024 + Open-Meteo Historical Forecast (best_match)",
-  "n_samples": 87665,
+  "source": "IMGW terminowe/synop 2024 + Open-Meteo Historical Forecast (best_match), czas UTC",
+  "note": "Jeden komplet klasyfikatorow dla wszystkich horyzontow; metryki dla +1h..+3h to gorne ograniczenie (archiwum NWP nie ma informacji o wyprzedzeniu prognozy).",
+  "n_samples": 87655,
+  "stations": 10,
   "split": {
     "train": 51104,
-    "test": 36561,
-    "cutoff": "2024-08-01"
+    "test": 36551,
+    "cutoff": "2024-08-01",
+    "validation_from": "2024-06-01",
+    "validation": 14639
   },
   "macro": {
     "+0h": {
-      "roc_auc": 0.8473,
-      "f1": 0.1848,
-      "precision": 0.2065,
-      "recall": 0.1927
+      "roc_auc": 0.9442,
+      "f1": 0.2244,
+      "precision": 0.4747,
+      "recall": 0.234
     },
     "+1h": {
-      "roc_auc": 0.846,
-      "f1": 0.1748,
-      "precision": 0.2038,
-      "recall": 0.1822
+      "roc_auc": 0.9442,
+      "f1": 0.2244,
+      "precision": 0.4747,
+      "recall": 0.234
     },
     "+2h": {
-      "roc_auc": 0.8444,
-      "f1": 0.16,
-      "precision": 0.2031,
-      "recall": 0.1718
+      "roc_auc": 0.9442,
+      "f1": 0.2244,
+      "precision": 0.4747,
+      "recall": 0.234
     },
     "+3h": {
-      "roc_auc": 0.8372,
-      "f1": 0.1486,
-      "precision": 0.1826,
-      "recall": 0.1643
+      "roc_auc": 0.9442,
+      "f1": 0.2244,
+      "precision": 0.4747,
+      "recall": 0.234
     }
   },
-  "inference_ms_batch_5cat": 119.1,
+  "inference_ms_batch_5cat": 24.5,
   "per_label": {
     "+0h": {
       "heavy_rain": {
-        "roc_auc": 0.8665,
+        "roc_auc": 0.8719,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
-        "brier": 0.0149,
+        "brier": 0.0148,
         "positives_train": 857,
         "positives_test": 579
       },
       "hail": {
-        "roc_auc": 0.9209,
+        "roc_auc": 0.9624,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
         "brier": 0.0003,
         "positives_train": 26,
         "positives_test": 11
       },
       "thunderstorm": {
-        "roc_auc": 0.9688,
-        "f1": 0.2203,
-        "precision": 0.4127,
+        "roc_auc": 0.9643,
+        "f1": 0.2072,
+        "precision": 0.3333,
         "recall": 0.1503,
         "brier": 0.0041,
         "positives_train": 624,
         "positives_test": 173
       },
       "hurricane_wind": {
-        "roc_auc": 0.9805,
-        "f1": 0.7036,
-        "precision": 0.6199,
-        "recall": 0.8133,
-        "brier": 0.0129,
+        "roc_auc": 0.9783,
+        "f1": 0.6906,
+        "precision": 0.6161,
+        "recall": 0.7856,
+        "brier": 0.0136,
         "positives_train": 1768,
-        "positives_test": 1055
+        "positives_test": 1054
       },
       "tornado": {
-        "roc_auc": 0.5,
-        "f1": 0.0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "brier": 0.0,
+        "roc_auc": null,
+        "f1": null,
+        "precision": null,
+        "recall": null,
+        "brier": null,
         "positives_train": 0,
         "positives_test": 0
       }
     },
     "+1h": {
       "heavy_rain": {
-        "roc_auc": 0.8567,
+        "roc_auc": 0.8719,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
-        "brier": 0.015,
+        "brier": 0.0148,
         "positives_train": 857,
         "positives_test": 579
       },
       "hail": {
-        "roc_auc": 0.9256,
+        "roc_auc": 0.9624,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
         "brier": 0.0003,
         "positives_train": 26,
         "positives_test": 11
       },
       "thunderstorm": {
-        "roc_auc": 0.9677,
-        "f1": 0.1875,
-        "precision": 0.4118,
-        "recall": 0.1214,
+        "roc_auc": 0.9643,
+        "f1": 0.2072,
+        "precision": 0.3333,
+        "recall": 0.1503,
         "brier": 0.0041,
         "positives_train": 624,
         "positives_test": 173
       },
       "hurricane_wind": {
-        "roc_auc": 0.9798,
-        "f1": 0.6864,
-        "precision": 0.6071,
-        "recall": 0.7896,
+        "roc_auc": 0.9783,
+        "f1": 0.6906,
+        "precision": 0.6161,
+        "recall": 0.7856,
         "brier": 0.0136,
         "positives_train": 1768,
-        "positives_test": 1055
+        "positives_test": 1054
       },
       "tornado": {
-        "roc_auc": 0.5,
-        "f1": 0.0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "brier": 0.0,
+        "roc_auc": null,
+        "f1": null,
+        "precision": null,
+        "recall": null,
+        "brier": null,
         "positives_train": 0,
         "positives_test": 0
       }
     },
     "+2h": {
       "heavy_rain": {
-        "roc_auc": 0.8446,
+        "roc_auc": 0.8719,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
-        "brier": 0.015,
+        "brier": 0.0148,
         "positives_train": 857,
         "positives_test": 579
       },
       "hail": {
-        "roc_auc": 0.9366,
+        "roc_auc": 0.9624,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
         "brier": 0.0003,
         "positives_train": 26,
         "positives_test": 11
       },
       "thunderstorm": {
-        "roc_auc": 0.9631,
-        "f1": 0.1366,
-        "precision": 0.4375,
-        "recall": 0.0809,
-        "brier": 0.0042,
+        "roc_auc": 0.9643,
+        "f1": 0.2072,
+        "precision": 0.3333,
+        "recall": 0.1503,
+        "brier": 0.0041,
         "positives_train": 624,
         "positives_test": 173
       },
       "hurricane_wind": {
-        "roc_auc": 0.9777,
-        "f1": 0.6634,
-        "precision": 0.5782,
-        "recall": 0.7782,
-        "brier": 0.0146,
+        "roc_auc": 0.9783,
+        "f1": 0.6906,
+        "precision": 0.6161,
+        "recall": 0.7856,
+        "brier": 0.0136,
         "positives_train": 1768,
-        "positives_test": 1055
+        "positives_test": 1054
       },
       "tornado": {
-        "roc_auc": 0.5,
-        "f1": 0.0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "brier": 0.0,
+        "roc_auc": null,
+        "f1": null,
+        "precision": null,
+        "recall": null,
+        "brier": null,
         "positives_train": 0,
         "positives_test": 0
       }
     },
     "+3h": {
       "heavy_rain": {
-        "roc_auc": 0.8339,
+        "roc_auc": 0.8719,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
-        "brier": 0.0151,
+        "brier": 0.0148,
         "positives_train": 857,
         "positives_test": 579
       },
       "hail": {
-        "roc_auc": 0.9126,
+        "roc_auc": 0.9624,
         "f1": 0.0,
-        "precision": 0.0,
+        "precision": null,
         "recall": 0.0,
         "brier": 0.0003,
         "positives_train": 26,
         "positives_test": 11
       },
       "thunderstorm": {
-        "roc_auc": 0.9667,
-        "f1": 0.0905,
-        "precision": 0.3462,
-        "recall": 0.052,
-        "brier": 0.0042,
+        "roc_auc": 0.9643,
+        "f1": 0.2072,
+        "precision": 0.3333,
+        "recall": 0.1503,
+        "brier": 0.0041,
         "positives_train": 624,
         "positives_test": 173
       },
       "hurricane_wind": {
-        "roc_auc": 0.9729,
-        "f1": 0.6527,
-        "precision": 0.5666,
-        "recall": 0.7697,
-        "brier": 0.0152,
+        "roc_auc": 0.9783,
+        "f1": 0.6906,
+        "precision": 0.6161,
+        "recall": 0.7856,
+        "brier": 0.0136,
         "positives_train": 1768,
-        "positives_test": 1055
+        "positives_test": 1054
       },
       "tornado": {
-        "roc_auc": 0.5,
-        "f1": 0.0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "brier": 0.0,
+        "roc_auc": null,
+        "f1": null,
+        "precision": null,
+        "recall": null,
+        "brier": null,
         "positives_train": 0,
         "positives_test": 0
       }
+    }
+  },
+  "threshold_proposal": {
+    "heavy_rain": {
+      "current_yellow_pct": 30,
+      "events_validation": 271,
+      "proposed_yellow_pct": 6,
+      "test_current": {
+        "POD": 0.0,
+        "FAR": null,
+        "CSI": 0.0,
+        "BSS": 0.053,
+        "base_rate": 0.0158,
+        "hits": 0,
+        "false_alarms": 0,
+        "misses": 579
+      },
+      "test_proposed": {
+        "POD": 0.401,
+        "FAR": 0.879,
+        "CSI": 0.103,
+        "BSS": 0.053,
+        "base_rate": 0.0158,
+        "hits": 232,
+        "false_alarms": 1680,
+        "misses": 347
+      }
+    },
+    "hail": {
+      "current_yellow_pct": 30,
+      "events_validation": 3,
+      "proposed_yellow_pct": null,
+      "test_current": {
+        "POD": 0.0,
+        "FAR": null,
+        "CSI": 0.0,
+        "BSS": 0.018,
+        "base_rate": 0.0003,
+        "hits": 0,
+        "false_alarms": 0,
+        "misses": 11
+      },
+      "test_proposed": null
+    },
+    "thunderstorm": {
+      "current_yellow_pct": 30,
+      "events_validation": 383,
+      "proposed_yellow_pct": 16,
+      "test_current": {
+        "POD": 0.15,
+        "FAR": 0.667,
+        "CSI": 0.116,
+        "BSS": 0.123,
+        "base_rate": 0.0047,
+        "hits": 26,
+        "false_alarms": 52,
+        "misses": 147
+      },
+      "test_proposed": {
+        "POD": 0.324,
+        "FAR": 0.754,
+        "CSI": 0.162,
+        "BSS": 0.123,
+        "base_rate": 0.0047,
+        "hits": 56,
+        "false_alarms": 172,
+        "misses": 117
+      }
+    },
+    "hurricane_wind": {
+      "current_yellow_pct": 30,
+      "events_validation": 186,
+      "proposed_yellow_pct": 33,
+      "test_current": {
+        "POD": 0.786,
+        "FAR": 0.384,
+        "CSI": 0.527,
+        "BSS": 0.514,
+        "base_rate": 0.0288,
+        "hits": 828,
+        "false_alarms": 516,
+        "misses": 226
+      },
+      "test_proposed": {
+        "POD": 0.763,
+        "FAR": 0.355,
+        "CSI": 0.537,
+        "BSS": 0.514,
+        "base_rate": 0.0288,
+        "hits": 804,
+        "false_alarms": 443,
+        "misses": 250
+      }
+    },
+    "tornado": {
+      "current_yellow_pct": 10,
+      "events_validation": 0,
+      "proposed_yellow_pct": null,
+      "test_current": {
+        "POD": null,
+        "FAR": null,
+        "CSI": null,
+        "BSS": null,
+        "base_rate": 0.0,
+        "hits": 0,
+        "false_alarms": 0,
+        "misses": 0
+      },
+      "test_proposed": null
     }
   }
 }

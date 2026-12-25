@@ -185,7 +185,7 @@ def _build_vectors(loc_id: int, gen_time: datetime, steps: list[dict], obs: dict
             "temp": temp, "hum": hum, "pres": pres,
             "ptrend": trend(pres, "pressure_msl"), "ws": ws, "wg": wg, "shear": shear,
             "pr": _valid(_fnum(src, "precipitation"), 0, 500),
-            "cape": cape, "li": _valid(_fnum(src, "lifted_index"), -20, 20), "cin": cin,
+            "cape": cape, "li": _valid(_fnum(src, "lifted_index"), -20, 50), "cin": cin,
             "cc": _valid(_fnum(src, "cloud_cover"), 0, 100),
             "ddep": temp - dew if temp is not None and dew is not None else None,
             "htrend": trend(hum, "relative_humidity_2m"), "ttrend": trend(temp, "temperature_2m"),
