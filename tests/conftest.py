@@ -1,8 +1,10 @@
 """
 conftest.py — wspolne fixture dla testow integracyjnych.
 Dodaje katalogi modulow do sciezki i udostepnia silnik bazy (LocalDB).
-Testy wymagajace bazy sa pomijane, gdy polaczenie jest niedostepne.
+Testy wymagajace bazy lub modelu sa pomijane, gdy ich brakuje. W CI (NOWCASTING_TEST_STRICT=1)
+pominiety test jest bledem, zeby zielony wynik nie oznaczal "nic nie sprawdzono".
 """
+import os
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,6 +14,14 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for sub in ("etl", "ml_service", "ml_training"):
     sys.path.insert(0, str(ROOT / sub))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = (yield).get_result()
+    if report.skipped and os.getenv("NOWCASTING_TEST_STRICT") == "1":
+        report.outcome = "failed"
+        report.longrepr = f"Test pominiety w trybie NOWCASTING_TEST_STRICT: {report.longrepr}"
 
 
 @pytest.fixture(scope="session")
