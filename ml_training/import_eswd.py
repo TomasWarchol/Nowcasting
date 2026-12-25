@@ -99,23 +99,25 @@ def load_into_dw(df: pd.DataFrame) -> int:
             dt = to_local(datetime.fromisoformat(row["event_time"]).replace(tzinfo=timezone.utc))
             loc_id = min(locs, key=lambda l: (l[1] - row["latitude"]) ** 2 + (l[2] - row["longitude"]) ** 2)[0]
             tk = ensure_time_key(conn, dt)
-            # Ponowny import tego samego pliku nie dubluje zdarzen
-            res = conn.execute(text("""
-                INSERT INTO dw.Fact_Zjawiska_Historyczne
-                    (LocationID, CategoryID, TimeKey, EventDate, EventTime, SourceDatabase, SourceReportID, Description)
-                SELECT :loc, :cat, :tk, :ed, :et, 'ESWD', :rid, :desc
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM dw.Fact_Zjawiska_Historyczne
-                    WHERE SourceDatabase = 'ESWD' AND LocationID = :loc2 AND CategoryID = :cat2
-                      AND EventDate = :ed2 AND EventTime = :et2 AND SourceReportID = :rid2)
-            """), {
+            params = {
                 "loc": loc_id, "cat": int(row["category_id"]), "tk": tk,
                 "ed": dt.date(), "et": dt.time().replace(microsecond=0),
                 "rid": row["source_id"], "desc": row["info"],
-                "loc2": loc_id, "cat2": int(row["category_id"]),
-                "ed2": dt.date(), "et2": dt.time().replace(microsecond=0), "rid2": row["source_id"],
-            })
-            loaded += res.rowcount
+            }
+            # Ponowny import zastepuje zdarzenie o tym samym numerze raportu (takze zapisane dawniej
+            # w UTC); bez numeru porownujemy miejsce, kategorie i czas
+            same = ("SourceReportID = :rid" if row["source_id"]
+                    else "LocationID = :loc AND EventDate = :ed AND EventTime = :et")
+            conn.execute(text(f"""
+                DELETE FROM dw.Fact_Zjawiska_Historyczne
+                WHERE SourceDatabase = 'ESWD' AND CategoryID = :cat AND {same}
+            """), params)
+            conn.execute(text("""
+                INSERT INTO dw.Fact_Zjawiska_Historyczne
+                    (LocationID, CategoryID, TimeKey, EventDate, EventTime, SourceDatabase, SourceReportID, Description)
+                VALUES (:loc, :cat, :tk, :ed, :et, 'ESWD', :rid, :desc)
+            """), params)
+            loaded += 1
     return loaded
 
 

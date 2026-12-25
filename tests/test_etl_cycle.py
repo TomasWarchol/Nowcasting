@@ -98,6 +98,24 @@ def test_add_hours_local_across_dst():
     assert add_hours_local(datetime(2026, 3, 29, 1, 30), 1) == datetime(2026, 3, 29, 3, 30)
 
 
+@pytest.mark.parametrize("minute", [0, 10, 29, 31, 40, 59])
+def test_hour_feature_matches_nwp_step(minute):
+    """month/hour musza opisywac te sama godzine, z ktorej nwp_window wzial cechy."""
+    from db import nwp_valid_time, to_local
+    from extract import nwp_window
+    t0 = datetime(2027, 1, 31, 22, minute, tzinfo=UTC)          # 23:xx lokalnie, koniec miesiaca
+    payload = _response(t0)
+    payload["hourly"]["cape"] = [float(t[11:13]) for t in payload["hourly"]["time"]]
+    steps = nwp_window(payload, t0)["cape"][1:]
+    assert steps == [nwp_valid_time(to_local(t0), h).hour for h in range(4)]
+    assert nwp_valid_time(to_local(t0), 3).month == 2
+
+
+def test_odbc_password_with_special_characters(monkeypatch):
+    from db import build_odbc_string
+    assert "PWD={Ab;1}}x=};" in build_odbc_string(server="s", database="d", user="sa", password="Ab;1}x=")
+
+
 def test_time_dimension_row_convention():
     from db import time_dimension_row
     sunday, monday = time_dimension_row(datetime(2026, 7, 5)), time_dimension_row(datetime(2026, 7, 6))
@@ -273,7 +291,6 @@ def test_new_location_is_fetched_alone(tx_engine, net):
 
 
 def test_vectors_describe_validity_time_and_window(tx_engine, model_artifact, net):
-    from db import add_hours_local
     from extract import extract_openmeteo
     from inference import _load_vectors
     from transform import transform
@@ -284,7 +301,8 @@ def test_vectors_describe_validity_time_and_window(tx_engine, model_artifact, ne
         vectors, meta = _load_vectors(conn)
     v3 = next(v for v in vectors if v["forecast_period"] == "+3h")
     v0 = next(v for v in vectors if v["forecast_period"] == "+0h")
-    valid = add_hours_local(datetime.fromisoformat(v3["generation_time"]), 3)
+    from db import nwp_valid_time
+    valid = nwp_valid_time(datetime.fromisoformat(v3["generation_time"]), 3)
     assert (v3["month"], v3["hour"]) == (valid.month, valid.hour)
     assert v3["temperature"] - v0["temperature"] == 3.0
     assert (v3["vector_id"], "+3h") in meta
@@ -380,15 +398,10 @@ def test_warnings_bad_format_keeps_previous(tx_engine, net, bad):
 
 # ---------- z baza: powiadomienia ----------
 
-def test_failed_notification_is_retried_and_success_starts_cooldown(tx_engine, monkeypatch, tmp_path):
-    import notifier
+def _insert_red_alert(engine):
+    """Jedyne alerty w bazie: realny (burza) i syntetyczny (deszcz), ktorego nie wolno wyslac."""
     from db import ensure_time_key, now_local
-    monkeypatch.setattr(notifier, "LOG_PATH", tmp_path / "log.jsonl")
-    monkeypatch.setitem(notifier.CONFIG, "notifications", {"webhook_url": "http://hook", "cooldown_minutes": 60})
-    answers = {"status": 500}
-    monkeypatch.setattr(notifier.httpx, "post", lambda u, json=None, timeout=None: httpx.Response(
-        answers["status"], request=httpx.Request("POST", u)))
-    with tx_engine.begin() as conn:
+    with engine.begin() as conn:
         conn.execute(text("DELETE FROM dw.Alert_NotificationLog"))
         conn.execute(text("UPDATE dw.Fact_Predykcje_Modelu SET AlertLevel='GREEN' WHERE AlertLevel IN ('ORANGE','RED')"))
         tk = ensure_time_key(conn, now_local())
@@ -398,6 +411,29 @@ def test_failed_notification_is_retried_and_success_starts_cooldown(tx_engine, m
                 INSERT INTO dw.Fact_Predykcje_Modelu
                     (LocationID, CategoryID, TimeKey, ForecastPeriod, Probability_Pct, AlertLevel, ModelVersion, DataSource)
                 VALUES (:l, :c, :tk, '+0h', 90, 'RED', 'test', :s)"""), {"l": loc, "c": cat, "tk": tk, "s": source})
+
+
+def test_logged_alert_does_not_silence_real_channel(tx_engine, monkeypatch, tmp_path):
+    """Cykl z procesu bez kanalu (np. dashboard) zapisuje 'logged'; webhook i tak musi dostac alert."""
+    import notifier
+    _insert_red_alert(tx_engine)
+    monkeypatch.setattr(notifier, "LOG_PATH", tmp_path / "log.jsonl")
+    monkeypatch.setitem(notifier.CONFIG, "notifications", {"cooldown_minutes": 60})
+    assert notifier.dispatch_alerts(tx_engine) == 1
+    assert notifier.dispatch_alerts(tx_engine) == 0      # bez kanalu log tez ma cooldown
+    monkeypatch.setitem(notifier.CONFIG, "notifications", {"webhook_url": "http://hook", "cooldown_minutes": 60})
+    monkeypatch.setattr(notifier, "_post", lambda url, payload: None)
+    assert notifier.dispatch_alerts(tx_engine) >= 1
+
+
+def test_failed_notification_is_retried_and_success_starts_cooldown(tx_engine, monkeypatch, tmp_path):
+    import notifier
+    monkeypatch.setattr(notifier, "LOG_PATH", tmp_path / "log.jsonl")
+    monkeypatch.setitem(notifier.CONFIG, "notifications", {"webhook_url": "http://hook", "cooldown_minutes": 60})
+    answers = {"status": 500}
+    monkeypatch.setattr(notifier.httpx, "post", lambda u, json=None, timeout=None: httpx.Response(
+        answers["status"], request=httpx.Request("POST", u)))
+    _insert_red_alert(tx_engine)
     assert notifier.dispatch_alerts(tx_engine) == 0
     answers["status"] = 200
     assert notifier.dispatch_alerts(tx_engine) == 1      # ponowiony; syntetyczny pominiety
@@ -449,3 +485,37 @@ def test_ensure_time_key_race(engine):
     finally:
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM dw.Dim_Czas WHERE TimeKey=200101010000"))
+
+
+def test_repeated_autumn_hour_uses_newest_prediction(tx_engine, monkeypatch):
+    """Po cofnieciu zegara cykl 02:00 CET jest nowszy niz 02:45 CEST mimo mniejszego TimeKey."""
+    import notifier
+    from db import ensure_time_key
+    monkeypatch.setattr(notifier, "now_local", lambda: datetime(2027, 10, 31, 2, 1))
+    with tx_engine.begin() as conn:
+        loc = conn.execute(text("SELECT MIN(LocationID) FROM dw.Dim_Lokalizacja WHERE IsActive=1")).scalar()
+        for minute, prob, level in ((45, 5, "GREEN"), (0, 95, "RED")):
+            conn.execute(text("""
+                INSERT INTO dw.Fact_Predykcje_Modelu
+                    (LocationID, CategoryID, TimeKey, ForecastPeriod, Probability_Pct, AlertLevel, ModelVersion)
+                VALUES (:l, 3, :tk, '+0h', :p, :a, 'test')"""),
+                {"l": loc, "tk": ensure_time_key(conn, datetime(2027, 10, 31, 2, minute)), "p": prob, "a": level})
+        rows = notifier._pending_alerts(conn, ("ORANGE", "RED"), 60, "webhook")
+    assert [(r[0], r[6]) for r in rows] == [(loc, "RED")]
+
+
+def test_eswd_reimport_replaces_old_utc_event(tx_engine, monkeypatch):
+    import db
+    import pandas as pd
+    from import_eswd import load_into_dw
+    monkeypatch.setattr(db, "get_engine", lambda *a, **k: tx_engine)
+    df = pd.DataFrame([{"event_time": "2024-07-01T14:00:00", "latitude": 52.2, "longitude": 21.0,
+                        "category_id": 2, "source_id": "pytest-1", "info": "x"}])
+    load_into_dw(df)
+    with tx_engine.begin() as conn:      # stan po dawnej wersji: czas UTC wpisany jako lokalny
+        conn.execute(text("UPDATE dw.Fact_Zjawiska_Historyczne SET EventTime='14:00' WHERE SourceReportID='pytest-1'"))
+    load_into_dw(df)
+    with tx_engine.begin() as conn:
+        times = conn.execute(text(
+            "SELECT EventTime FROM dw.Fact_Zjawiska_Historyczne WHERE SourceReportID='pytest-1'")).fetchall()
+    assert [t[0].hour for t in times] == [16]

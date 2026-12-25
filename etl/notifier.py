@@ -25,14 +25,16 @@ MAX_SEND_FAILURES = 3   # po tylu bledach z rzedu nie probujemy dalej w tym cykl
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
-def _pending_alerts(conn, levels: tuple, cooldown_min: int) -> list:
+def _pending_alerts(conn, levels: tuple, cooldown_min: int, channel: str) -> list:
     """Biezace alerty +0h bez udanego powiadomienia w okresie cooldown (czas liczy SQL Server).
-    Nieudana wysylka nie uruchamia cooldownu, wiec jest ponawiana w nastepnym cyklu."""
+    Nieudana wysylka nie uruchamia cooldownu, wiec jest ponawiana w nastepnym cyklu.
+    Sam wpis do logu ('logged') liczy sie tylko bez kanalu HTTP: proces bez skonfigurowanego
+    kanalu nie moze wyciszyc tego, ktory naprawde wysyla."""
     return conn.execute(text("""
         WITH latest AS (
             SELECT LocationID, CategoryID, ForecastPeriod, Probability_Pct, AlertLevel,
                    ROW_NUMBER() OVER (PARTITION BY LocationID, CategoryID
-                                      ORDER BY TimeKey DESC, PredictionID DESC) AS rn
+                                      ORDER BY PredictionID DESC) AS rn
             FROM dw.Fact_Predykcje_Modelu
             WHERE TimeKey >= :min_tk AND ForecastPeriod = '+0h'
               AND DataSource = 'LIVE' AND ModelVersion <> 'demo-seq'
@@ -46,11 +48,13 @@ def _pending_alerts(conn, levels: tuple, cooldown_min: int) -> list:
           AND NOT EXISTS (
               SELECT 1 FROM dw.Alert_NotificationLog n
               WHERE n.LocationID = p.LocationID AND n.CategoryID = p.CategoryID
-                AND n.AlertLevel = p.AlertLevel AND n.Status IN ('sent', 'logged')
+                AND n.AlertLevel = p.AlertLevel
+                AND (n.Status = 'sent' OR (n.Status = 'logged' AND :channel = 'jsonl'))
                 AND n.SentAt >= DATEADD(MINUTE, -CAST(:cooldown AS INT), SYSDATETIME()))
         ORDER BY p.Probability_Pct DESC
     """), {"min_tk": time_key(now_local() - timedelta(hours=1)),
-           "lvl1": levels[0], "lvl2": levels[-1], "cooldown": cooldown_min}).fetchall()
+           "lvl1": levels[0], "lvl2": levels[-1], "cooldown": cooldown_min,
+           "channel": channel}).fetchall()
 
 
 def _channel(ncfg: dict) -> tuple[str, str]:
@@ -85,7 +89,7 @@ def dispatch_alerts(engine) -> int:
     channel, url = _channel(ncfg)
 
     with engine.begin() as conn:
-        rows = _pending_alerts(conn, levels, cooldown)
+        rows = _pending_alerts(conn, levels, cooldown, channel)
 
     # Wysylka HTTP poza transakcja; wynik kazdej zapisujemy od razu, zeby po bledzie nie dublowac
     sent = failed = failures_in_row = 0

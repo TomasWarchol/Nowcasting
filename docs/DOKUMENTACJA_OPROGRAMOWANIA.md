@@ -518,7 +518,7 @@ Warstwa prezentacji (`dashboard/index.html`) ma formę aplikacji typu Single Pag
   WHERE SourceDatabase = 'LIVE_IMGW_OM' GROUP BY EventDate ORDER BY EventDate;
   -- DELETE FROM dw.Fact_Zjawiska_Historyczne WHERE SourceDatabase = 'LIVE_IMGW_OM' AND EventDate = '<dzien demo>';
   ```
-- Model `v1` wytrenowany wcześniej nadal działa; aby użyć poprawionego zbioru danych, uruchom `python ml_training/train_model.py`. Model `v2_real` wymaga ponownego `fetch_openmeteo_history.py` (czas UTC) i `train_real_model.py`, a zdarzenia historyczne ponownego `fetch_imgw_history.py --years 2024 --load-dw` (czas lokalny).
+- Model `v1` wytrenowany wcześniej nadal działa; aby użyć poprawionego zbioru danych, uruchom `python ml_training/train_model.py`. Model `v2_real` wymaga ponownego `fetch_openmeteo_history.py` (czas UTC) i `train_real_model.py`, a zdarzenia historyczne ponownego `fetch_imgw_history.py --years 2024 --load-dw` oraz `import_eswd.py --load-dw` (wcześniej zapisywane w UTC zamiast w czasie lokalnym; ponowny import je zastępuje).
 
 #### Opcjonalny trening modelu `v2_real` (rzeczywiste dane historyczne 2024)
 ```powershell
@@ -545,8 +545,9 @@ Po zakończeniu plik `ml_service/models/model_v2_real.pkl` pojawi się automatyc
   - przełączanie nazwy wersji modelu (`POST /model/switch`) weryfikowane jest wyrażeniem regularnym `^[A-Za-z0-9_.-]+$`, co uniemożliwia ataki typu *Path Traversal*;
   - baza danych wymusza poprawność danych ograniczeniami `CHECK` (zakres `0–100%`, dozwolone horyzonty `+0h..+3h`) i kluczami obcymi (`FK`).
 - **Zarządzanie poświadczeniami:** dane uwierzytelniające (hasło `SA_PASSWORD`, tokeny Telegram, adresy Webhook) przekazywane są przez zmienne środowiskowe / plik `.env` (wykluczony z Git w `.gitignore`) i nie są zapisywane w kodzie źródłowym ani w logach.
-- **Ochrona zasobów (Rate Limiting / współbieżność):** ręczne wywołanie pełnego cyklu ETL (`POST /api/refresh`) chronione jest blokadą wątkową (`threading.Lock`, odpowiedź `409 Conflict`) oraz 60-sekundowym okresem karencji (`429 Too Many Requests`).
+- **Ochrona zasobów (Rate Limiting / współbieżność):** ręczne wywołanie pełnego cyklu ETL (`POST /api/refresh`) chronione jest blokadą cyklu w bazie (`sp_getapplock`, odpowiedź `409 Conflict`) oraz 60-sekundowym okresem karencji (`429 Too Many Requests`).
 - **Bezpieczeństwo połączeń i zalecenia produkcyjne:**
+  - dashboard nie ma logowania; żądania `POST` z obcych stron WWW są odrzucane (`403`), a zmienna `NOWCASTING_DASHBOARD_BIND=127.0.0.1` ogranicza mapę do jednego komputera;
   - połączenia ODBC w trybie SQL Authentication używają szyfrowania (`Encrypt=yes`);
   - w wdrożeniu produkcyjnym należy udostępniać wyłącznie dashboard za serwerem reverse proxy z **HTTPS (TLS)**, odizolować porty `1433` (SQL Server) i `8000` (ML API) w wewnętrznej sieci Docker oraz zmienić domyślne hasło z `.env.example`.
 - **Higiena i audyt danych:** przejściowe dane w schemacie `dsa` są automatycznie usuwane po 24 godzinach (`dsa.sp_CleanupDSA`), a każde uruchomienie potoku ETL (oraz ewentualne wyjątki) jest rejestrowane w `dw.ETL_AuditLog`.

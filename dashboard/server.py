@@ -27,14 +27,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "etl"))
-from db import get_engine, CONFIG, CycleBusyError, add_hours_local, now_local, time_key  # noqa: E402
+from db import get_engine, CONFIG, CycleBusyError, now_local, nwp_valid_time, time_key  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI(title="Nowcasting Dashboard")
@@ -89,6 +89,23 @@ def _load_thresholds() -> dict[str, dict]:
     }
 
 
+def _cross_site(request: Request) -> bool:
+    """Czy POST wyslala obca strona otwarta w przegladarce (CSRF)? Klienci spoza przegladarki
+    (curl, skrypty) nie wysylaja tych naglowkow i dzialaja bez zmian."""
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        return site not in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    return origin is not None and origin.split("://")[-1] != request.headers.get("host")
+
+
+@app.middleware("http")
+async def _block_cross_site_posts(request: Request, call_next):
+    if request.method == "POST" and _cross_site(request):
+        return JSONResponse({"error": "Zadanie z obcej strony odrzucone"}, status_code=403)
+    return await call_next(request)
+
+
 def _f(v):
     return float(v) if v is not None else None
 
@@ -117,7 +134,8 @@ def _read_json(path: Path) -> dict:
 
 
 def fetch_predictions() -> dict:
-    """Najnowsze predykcje i obserwacje (indeksowane po TimeKey) + summary ekstremow."""
+    """Najnowsze predykcje i obserwacje + summary ekstremow. "Najnowszy" = najwyzszy ID, a nie TimeKey:
+    przy jesiennej zmianie czasu godzina 02:00-02:59 (czas lokalny) wystepuje dwa razy."""
     locations: dict[int, dict] = {}
     obs_by_loc: dict[int, dict] = {}
     last_update = None
@@ -142,7 +160,7 @@ def fetch_predictions() -> dict:
                            p.WeatherCode_WMO, p.WindShear_0_6km_ms, p.LapseRate_850_500_C,
                            p.IMGW_StationName, p.IMGW_Precip10min_mm, p.IMGW_WindGust_kmh,
                            ROW_NUMBER() OVER (PARTITION BY p.LocationID
-                                              ORDER BY p.TimeKey DESC, p.MeasurementID DESC) AS rn
+                                              ORDER BY p.MeasurementID DESC) AS rn
                     FROM dw.Fact_Pomiary_API p
                     JOIN dw.Dim_Lokalizacja l ON p.LocationID = l.LocationID
                     JOIN dw.Dim_Czas t ON p.TimeKey = t.TimeKey
@@ -175,7 +193,7 @@ def fetch_predictions() -> dict:
                            k.CategoryNameEN, p.ForecastPeriod, p.Probability_Pct, p.AlertLevel,
                            t.FullDateTime AS PredictionDateTime, p.ModelVersion, p.DataSource,
                            ROW_NUMBER() OVER (PARTITION BY l.LocationID, k.CategoryNameEN, p.ForecastPeriod
-                                              ORDER BY p.TimeKey DESC, p.PredictionID DESC) AS rn
+                                              ORDER BY p.PredictionID DESC) AS rn
                     FROM dw.Fact_Predykcje_Modelu p
                     JOIN dw.Dim_Lokalizacja l ON p.LocationID = l.LocationID
                     JOIN dw.Dim_Kategorie_Zjawisk k ON p.CategoryID = k.CategoryID
@@ -354,9 +372,9 @@ def api_explain(location_id: int, horizon: str = "+0h"):
         }
     vec["location_id"] = location_id
 
-    # month/hour dotycza chwili prognozowanej (t0+h), tak samo jak w ETL i w treningu
+    # month/hour = godzina, z ktorej pochodza cechy, tak samo jak w ETL i w treningu
     if gen_time:
-        target = add_hours_local(gen_time, int(horizon[1]))
+        target = nwp_valid_time(gen_time, int(horizon[1]))
         vec.update(generation_time=gen_time.isoformat(), month=target.month, hour=target.hour)
 
     try:
@@ -651,7 +669,7 @@ def ready():
                 FROM dw.Fact_Predykcje_Modelu p
                 JOIN dw.Dim_Czas t ON p.TimeKey = t.TimeKey
                 WHERE p.ModelVersion <> 'demo-seq'
-                ORDER BY p.TimeKey DESC, p.PredictionID DESC
+                ORDER BY p.PredictionID DESC
             """)).fetchone()
         db_ok = True
         if last:

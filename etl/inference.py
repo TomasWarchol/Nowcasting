@@ -12,7 +12,7 @@ from pathlib import Path
 import httpx
 from sqlalchemy import text, bindparam
 
-from db import CONFIG, add_hours_local
+from db import CONFIG, nwp_valid_time
 
 # Kolumny stg_MLInputVectors -> pola zapytania /predict
 FEATURE_COLUMNS = {
@@ -35,8 +35,8 @@ def _load_vectors(conn):
     vectors, meta = [], {}
     for r in rows:
         fp, gen_time = r["ForecastPeriod"], r["GenerationTime"]
-        # month/hour = czas lokalny chwili, ktorej dotycza cechy (t0+h), tak jak w treningu
-        valid_at = add_hours_local(gen_time, int(fp.strip("+h")))
+        # month/hour = czas lokalny godziny, z ktorej pochodza cechy, tak jak w treningu
+        valid_at = nwp_valid_time(gen_time, int(fp.strip("+h")))
         meta[(int(r["VectorID"]), fp)] = {
             "location_id": r["LocationID"], "gen_time": gen_time, "data_source": r["DataSource"]}
         vectors.append({

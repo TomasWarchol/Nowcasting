@@ -9,6 +9,10 @@ x-app-env: &app-env
   NOWCASTING_DB_PASSWORD: "${SA_PASSWORD:?Ustaw SA_PASSWORD w pliku .env (cp .env.example .env)}"
   NOWCASTING_ML_URL: "http://ml_service:8000"
   NOWCASTING_MODEL_VERSION: "${NOWCASTING_MODEL_VERSION:-v1}"
+  # Takze w dashboardzie: "Odswiez dane" wykonuje pelny cykl razem z powiadomieniami
+  NOWCASTING_WEBHOOK_URL: "${NOWCASTING_WEBHOOK_URL:-}"
+  NOWCASTING_TELEGRAM_BOT_TOKEN: "${NOWCASTING_TELEGRAM_BOT_TOKEN:-}"
+  NOWCASTING_TELEGRAM_CHAT_ID: "${NOWCASTING_TELEGRAM_CHAT_ID:-}"
   TZ: "Europe/Warsaw"   # tylko czytelnosc logow; obliczenia nie zaleza od strefy kontenera
 
 services:
@@ -85,11 +89,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.app
-    environment:
-      <<: *app-env
-      NOWCASTING_WEBHOOK_URL: "${NOWCASTING_WEBHOOK_URL:-}"
-      NOWCASTING_TELEGRAM_BOT_TOKEN: "${NOWCASTING_TELEGRAM_BOT_TOKEN:-}"
-      NOWCASTING_TELEGRAM_CHAT_ID: "${NOWCASTING_TELEGRAM_CHAT_ID:-}"
+    environment: *app-env
     volumes:
       - ./ml_service/models:/app/ml_service/models:ro   # inferencja lokalna, gdy ml_service nie odpowiada
     depends_on:
@@ -113,7 +113,7 @@ services:
       ml_service:
         condition: service_healthy
     ports:
-      - "8050:8050"
+      - "${NOWCASTING_DASHBOARD_BIND:-0.0.0.0}:8050:8050"
     command: ["uvicorn", "server:app", "--app-dir", "dashboard", "--host", "0.0.0.0", "--port", "8050"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8050/health"]

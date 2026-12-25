@@ -33,6 +33,14 @@ function Stop-Services {
 
 if ($Stop) { Stop-Services; Write-Host "Uslugi zatrzymane."; return }
 
+# Zajety port = dzialajaca instancja (takze ze starszej wersji); odpowiadalaby swoim kodem i modelem
+foreach ($port in 8000, 8050) {
+    $busy = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($busy) {
+        throw "Port $port zajmuje proces PID $($busy.OwningProcess). Uruchom .\run_demo.ps1 -Stop, a jesli to nie pomoze (usluga ze starszej wersji): Stop-Process -Id $($busy.OwningProcess)"
+    }
+}
+
 $env:NOWCASTING_DB_SERVER = $Server   # uzywane przez deployer, ETL i dashboard
 
 # --- 1. Baza danych (skrypty idempotentne: istniejaca baza dostaje nowe migracje) ---

@@ -65,7 +65,8 @@ def _grid(conn):
 def _http_error_text(r: httpx.Response) -> str:
     """Kod HTTP + powod z JSON-a Open-Meteo (np. przekroczony limit dobowy)."""
     try:
-        reason = r.json().get("reason")
+        body = r.json()
+        reason = body.get("reason") or body.get("message")   # Open-Meteo / IMGW
     except Exception:
         reason = None
     return f"HTTP {r.status_code}" + (f": {reason}" if reason else "")

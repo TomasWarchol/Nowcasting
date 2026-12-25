@@ -237,6 +237,19 @@ def test_verification_passes_null_and_replaces_nan(client, monkeypatch, tmp_path
     assert "dw_ground_truth" not in body
 
 
+@pytest.mark.parametrize("headers,status", [
+    ({"sec-fetch-site": "cross-site"}, 403), ({"origin": "http://zla.example"}, 403),
+    ({"sec-fetch-site": "same-origin"}, 409), ({"origin": "http://testserver"}, 409), ({}, 409)])
+def test_cross_site_post_is_rejected(client, monkeypatch, headers, status):
+    import run_pipeline
+
+    def busy(*a, **k):
+        raise db.CycleBusyError("zajete")
+    monkeypatch.setattr(run_pipeline, "run_cycle", busy)
+    monkeypatch.setattr(dash, "engine", lambda: None)
+    assert client.post("/api/refresh", headers=headers).status_code == status
+
+
 # ---------- z baza ----------
 def test_ready_on_real_database(client, engine):
     body = client.get("/ready").json()

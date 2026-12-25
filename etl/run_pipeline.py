@@ -88,7 +88,7 @@ def _print_top_alerts(engine) -> None:
             WITH latest AS (
                 SELECT LocationID, CategoryID, Probability_Pct, AlertLevel,
                        ROW_NUMBER() OVER (PARTITION BY LocationID, CategoryID
-                                          ORDER BY TimeKey DESC, PredictionID DESC) AS rn
+                                          ORDER BY PredictionID DESC) AS rn
                 FROM dw.Fact_Predykcje_Modelu
                 WHERE TimeKey >= :min_tk AND ForecastPeriod = '+0h' AND ModelVersion <> 'demo-seq'
             )

@@ -109,7 +109,7 @@ def test_build_odbc_string_local_and_sql_auth(monkeypatch):
 
     sql_str = build_odbc_string(server="db,1433", database="Nowcasting", driver="ODBC Driver 18 for SQL Server",
                                 user="sa", password="Secret!")
-    assert "UID=sa;PWD=Secret!;" in sql_str
+    assert "UID={sa};PWD={Secret!};" in sql_str
     assert "TrustServerCertificate=yes;" in sql_str
 
 

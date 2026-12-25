@@ -61,6 +61,20 @@ def add_hours_local(dt: datetime, hours: int) -> datetime:
     return to_local(dt.replace(tzinfo=LOCAL_TZ).astimezone(timezone.utc) + timedelta(hours=hours))
 
 
+def nwp_valid_time(gen_time: datetime, hours: int) -> datetime:
+    """Pelna godzina lokalna, ktorej dotycza cechy horyzontu +hours. Ekstrakcja bierze krok NWP
+    NAJBLIZSZY chwili cyklu (extract.nwp_window), wiec cykl o 12:40 uzywa danych z 13:00."""
+    hour = gen_time.replace(minute=0, second=0, microsecond=0)
+    if gen_time - hour > timedelta(minutes=30):
+        hours += 1
+    return add_hours_local(hour, hours)
+
+
+def _odbc_value(value: str) -> str:
+    """Wartosc w klamrach: haslo moze zawierac ; = { } bez psucia connection stringa."""
+    return "{" + value.replace("}", "}}") + "}"
+
+
 def build_odbc_string(server: str | None = None, database: str | None = None,
                       driver: str | None = None, user: str | None = None,
                       password: str | None = None) -> str:
@@ -73,7 +87,7 @@ def build_odbc_string(server: str | None = None, database: str | None = None,
 
     if usr and pwd:
         return (f"DRIVER={{{drv}}};SERVER={srv};DATABASE={dbn};"
-                f"UID={usr};PWD={pwd};Encrypt=yes;TrustServerCertificate=yes;")
+                f"UID={_odbc_value(usr)};PWD={_odbc_value(pwd)};Encrypt=yes;TrustServerCertificate=yes;")
     return f"DRIVER={{{drv}}};SERVER={srv};DATABASE={dbn};Trusted_Connection=yes;"
 
 
