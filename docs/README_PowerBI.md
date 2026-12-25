@@ -36,8 +36,8 @@ AlertLevel =
 VAR p = SELECTEDVALUE(vw_CurrentPredictions[Probability_Pct])
 VAR cat = SELECTEDVALUE(vw_CurrentPredictions[CategoryName])
 VAR y = SWITCH(cat, "Tornado/Traba powietrzna", 10, "Burza", 16, 30)
-VAR o = IF(cat = "Tornado/Trąba powietrzna", 30, 60)
-VAR r = IF(cat = "Tornado/Trąba powietrzna", 50, 80)
+VAR o = IF(cat = "Tornado/Traba powietrzna", 30, 60)
+VAR r = IF(cat = "Tornado/Traba powietrzna", 50, 80)
 RETURN SWITCH(TRUE(), p>=r,"RED", p>=o,"ORANGE", p>=y,"YELLOW", "GREEN")
 ```
 
