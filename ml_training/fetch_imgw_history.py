@@ -2,7 +2,7 @@
 fetch_imgw_history.py
 =====================
 Pobiera archiwa terminowe/synop z danepubliczne.imgw.pl (107 kolumn wg s_t_format.txt),
-ekstrahuje obiektywne etykiety 5 zjawisk (thunderstorm, heavy_rain, hail, hurricane_wind, tornado)
+(czas w UTC) ekstrahuje obiektywne etykiety 5 zjawisk (thunderstorm, heavy_rain, hail, hurricane_wind, tornado)
 i zapisuje do ml_training/real_data/imgw_synop_labels.csv.
 Opcjonalnie (--load-dw) laduje wykryte zjawiska do dw.Fact_Zjawiska_Historyczne.
 
@@ -17,7 +17,7 @@ import io
 import re
 import sys
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -132,7 +132,7 @@ def fetch_station_coords(client: httpx.Client | None = None) -> dict[str, tuple[
 
 def load_events_to_dw(df: pd.DataFrame) -> int:
     sys.path.insert(0, str(ROOT / "etl"))
-    from db import get_engine, ensure_time_key, round_to_15min  # noqa: E402
+    from db import get_engine, ensure_time_key, round_to_15min, to_local  # noqa: E402
 
     cat_cols = {1: "heavy_rain", 2: "hail", 3: "thunderstorm", 4: "hurricane_wind", 5: "tornado"}
     events = df[(df["heavy_rain"] == 1) | (df["hail"] == 1) | (df["thunderstorm"] == 1)
@@ -152,8 +152,10 @@ def load_events_to_dw(df: pd.DataFrame) -> int:
     with eng.begin() as conn:
         years = sorted({int(str(t)[:4]) for t in events["time"]})
         for yr in years:
+            # Granice roku w UTC (jak w archiwum), a nie w czasie lokalnym: SourceReportID = <stacja>_<czas UTC>
             conn.execute(text(
-                "DELETE FROM dw.Fact_Zjawiska_Historyczne WHERE SourceDatabase = 'IMGW_SYNOP' AND YEAR(EventDate) = :yr"
+                "DELETE FROM dw.Fact_Zjawiska_Historyczne WHERE SourceDatabase = 'IMGW_SYNOP' "
+                "AND SourceReportID LIKE '%[_]' + CAST(:yr AS VARCHAR(4)) + '-%'"
             ), {"yr": yr})
 
         locs = [(r[0], float(r[1]), float(r[2])) for r in conn.execute(text(
@@ -171,7 +173,8 @@ def load_events_to_dw(df: pd.DataFrame) -> int:
                     locs, key=lambda l: (l[1] - row.latitude) ** 2 + (l[2] - row.longitude) ** 2
                 )[0]
             loc_id = loc_cache[sc]
-            dt = datetime.fromisoformat(row.time)
+            # Archiwum IMGW jest w UTC, a czas w hurtowni to lokalny Europe/Warsaw
+            dt = to_local(datetime.fromisoformat(row.time).replace(tzinfo=timezone.utc))
             tk = get_tk(conn, dt)
             pogb_str = int(row.pogb) if not pd.isna(row.pogb) else None
             desc = f"Stacja {row.station_name}, POGB={pogb_str}, poryw={row.gust_ms}m/s, opad6h={row.precip_6h}mm"[:500]

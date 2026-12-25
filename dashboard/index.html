@@ -4,9 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Nowcasting — Centrum Ostrzeżeń Pogodowych</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"
+        integrity="sha256-65UqrlgGoRAnKfKRuriH3eeDrOhZgZo1SCenduc+SGo=" crossorigin=""></script>
 <style>
   :root { --bg:#0f1419; --panel:#1a2230; --txt:#e6edf3; --muted:#8b97a7; --line:#2a3445; --accent:#2f81f7; }
   * { box-sizing: border-box; }
@@ -18,6 +21,7 @@
   .pill { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; }
   .pill-live { background:#163826; color:#3fb950; border:1px solid #2ea04366; }
   .pill-warn { background:#3b260b; color:#ffab40; border:1px solid #ff851b66; }
+  .pill-demo { background:#3d1d5c; color:#e2c5ff; border:1px solid #a371f7; }
   .btn-refresh { background:#222c3c; color:var(--txt); border:1px solid var(--line); border-radius:6px;
                  padding:4px 10px; font-size:12px; cursor:pointer; }
   .btn-refresh:hover { border-color:var(--accent); color:#fff; }
@@ -102,7 +106,7 @@
       <label><input type="checkbox" id="precipChk" checked> ☁️ Prognoza opadów (model NWP, per obszar)</label>
       <div id="precipCaption" style="font-size:11px;color:var(--muted);margin-left:24px">pole zmienia się z okresem prognozy — każdy obszar niezależnie</div>
       <label><input type="checkbox" id="radarChk"> 🌧️ Radar opadów (RainViewer — obserwacja „teraz")</label>
-      <label><input type="checkbox" id="histChk"> 📍 Zjawiska historyczne 2024 (IMGW)</label>
+      <label><input type="checkbox" id="histChk"> 📍 Zjawiska zarejestrowane (hurtownia)</label>
       <div id="histCaption" style="font-size:11px;color:var(--muted);margin-left:24px;display:none"></div>
     </div>
 
@@ -128,7 +132,7 @@
     <table><thead><tr><th>Region</th><th>P(%)</th><th>Alert</th></tr></thead><tbody id="alertRows"></tbody></table>
 
     <details open style="margin-top:14px">
-      <summary>📡 Warunki bieżące (realne dane)</summary>
+      <summary>📡 Warunki bieżące <span id="obsKind"></span></summary>
       <div id="obsBox" style="margin-top:6px;font-size:12px;color:var(--muted)">
         Kliknij region na mapie lub wybierz z wyszukiwarki.
       </div>
@@ -155,6 +159,7 @@
         <button data-m="v1" class="active">Model v1</button>
         <button data-m="real_model">Model v2_real (IMGW 2024)</button>
       </div>
+      <div id="verifNote" style="font-size:11px;color:#ffab40;margin-bottom:4px"></div>
       <table class="vtab" style="margin-top:4px"><thead>
         <tr><th>Zjawisko</th><th>CSI</th><th>POD</th><th>FAR</th><th>BSS</th></tr></thead>
         <tbody id="verifRows"></tbody></table>
@@ -172,7 +177,7 @@ const CATS = [["thunderstorm","Burza"],["heavy_rain","Intensywny deszcz"],["hail
 const CAT_PL = Object.fromEntries(CATS);
 const ALERT_COLOR = { GREEN:"#2ECC40", YELLOW:"#FFDC00", ORANGE:"#FF851B", RED:"#FF4136" };
 const DEFAULT_THRESH = {
-  thunderstorm:{yellow:30,orange:60,red:80}, heavy_rain:{yellow:30,orange:60,red:80},
+  thunderstorm:{yellow:16,orange:40,red:60}, heavy_rain:{yellow:30,orange:60,red:80},
   hail:{yellow:30,orange:60,red:80}, hurricane_wind:{yellow:30,orange:60,red:80},
   tornado:{yellow:10,orange:30,red:50}
 };
@@ -193,6 +198,9 @@ function alertColor(alert, prob){
 }
 function radius(p){ return 4.5 + Math.min(p, 100)/100*10; }
 function fmt(v, unit=""){ return v===null||v===undefined?"—":`${v}${unit}`; }
+/* Kazdy tekst z API/bazy przechodzi przez esc(), zanim trafi do innerHTML lub Leafleta */
+function esc(v){ return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function isSynthetic(){ return state.live?.data_source==="SYNTHETIC"; }
 
 function updateLegend(){
   const t=(state.live?.thresholds?.[state.cat])||DEFAULT_THRESH[state.cat];
@@ -208,13 +216,13 @@ function populateFilters(){
   if(!state.live) return;
   const dl=document.getElementById("cityList");
   const sorted=[...state.live.locations].sort((a,b)=>a.city.localeCompare(b.city,"pl"));
-  dl.innerHTML=sorted.map(l=>`<option value="${l.city}">`).join("");
+  dl.innerHTML=sorted.map(l=>`<option value="${esc(l.city)}">`).join("");
 
   const sel=document.getElementById("voivFilter");
   const prev=sel.value;
   const voivs=state.live.summary?.voivodeships || [...new Set(sorted.map(l=>l.voivodeship).filter(Boolean))].sort();
   sel.innerHTML=`<option value="">Wszystkie woj. (${sorted.length})</option>` +
-    voivs.map(v=>`<option value="${v}">${v}</option>`).join("");
+    voivs.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");
   sel.value=voivs.includes(prev)?prev:"";
 }
 
@@ -266,7 +274,9 @@ function build(){
     try{
       const r=await fetch(`./api/models/switch?version=${encodeURIComponent(v)}`,{method:"POST"});
       if(r.ok){ await triggerRefresh(); }
-    }catch(err){}
+      else { const j=await r.json().catch(()=>({})); alert(j.error||"Nie udalo sie przelaczyc modelu"); }
+    }catch(err){ alert("Blad polaczenia: "+err); }
+    loadModels();
   };
   document.getElementById("refreshBtn").onclick=triggerRefresh;
 }
@@ -299,12 +309,12 @@ function renderSummary(){
 function renderObsPanel(l){
   const box=document.getElementById("obsBox");
   const o=l?.obs;
-  if(!o){ box.innerHTML=`<span style="color:var(--muted)">Brak odczytu dla <b>${l?.city||"wybranego miasta"}</b>.</span>`; return; }
+  if(!o){ box.innerHTML=`<span style="color:var(--muted)">Brak odczytu dla <b>${esc(l?.city||"wybranego miasta")}</b>.</span>`; return; }
   const imgwLine=o.imgw_station
-    ? `Stacja IMGW: <b>${o.imgw_station}</b> (opad 10m: ${fmt(o.imgw_precip_10min," mm")}, poryw: ${fmt(o.imgw_gust," km/h")})`
+    ? `Stacja IMGW: <b>${esc(o.imgw_station)}</b> (opad 10m: ${fmt(o.imgw_precip_10min," mm")}, poryw: ${fmt(o.imgw_gust," km/h")})`
     : `Brak stacji IMGW w promieniu 30 km`;
   box.innerHTML=`
-    <div style="color:var(--txt);margin-bottom:4px"><b>${l.city}</b> <span style="color:var(--muted)">(${l.voivodeship||"—"} · ${o.source||"OpenMeteo"})</span></div>
+    <div style="color:var(--txt);margin-bottom:4px"><b>${esc(l.city)}</b> <span style="color:var(--muted)">(${esc(l.voivodeship||"—")} · ${esc(o.source||"OpenMeteo")})</span></div>
     <div class="obs-grid">
       <div class="obs-card"><div class="ol">Temperatura</div><div class="ov">${fmt(o.temperature," °C")}</div></div>
       <div class="obs-card"><div class="ol">Ciśnienie</div><div class="ov">${fmt(o.pressure," hPa")}</div></div>
@@ -321,6 +331,7 @@ async function loadHistory(l){
   try{
     const r=await fetch(`./api/history?location_id=${l.location_id}&limit=24`,{cache:"no-store"});
     const j=await r.json();
+    if(!r.ok) throw new Error(j.error);
     const pts=j.history||[];
     if(pts.length<2){
       hbox.style.display="block";
@@ -366,18 +377,18 @@ function render(){
       color:isSel?"#ffffff":"#0008",
       weight:isSel?2.2:1,
       fillColor:c, fillOpacity:.84
-    }).bindTooltip(`${l.city}: ${l.prob.toFixed(1)}%`,{direction:"top"})
+    }).bindTooltip(`${esc(l.city)}: ${l.prob.toFixed(1)}%`,{direction:"top"})
       .bindPopup(popup(l)).addTo(predLayer);
     markersById.set(l.location_id, mk);
     if(l.location_id) mk.on("click",()=>{ selectLocation(l, false); });
   }
-  document.getElementById("kpiAlerts").textContent=active;
-  document.getElementById("kpiMax").textContent=(maxP<0?0:maxP.toFixed(0))+"%";
+  document.getElementById("kpiAlerts").textContent=locs.length?active:"—";
+  document.getElementById("kpiMax").textContent=maxP<0?"—":maxP.toFixed(0)+"%";
   document.getElementById("kpiCity").textContent=maxP>0?maxCity:"—";
   rows.sort((a,b)=>b[1]-a[1]);
   document.getElementById("alertRows").innerHTML=rows.slice(0,10).map(([c,p,a])=>
-    `<tr><td>${c}</td><td>${p.toFixed(1)}</td><td><span class="badge" style="background:${ALERT_COLOR[a]||"#FFDC00"}">${a}</span></td></tr>`
-  ).join("")||`<tr><td colspan="3" style="color:var(--muted)">Brak aktywnych ostrzeżeń</td></tr>`;
+    `<tr><td>${esc(c)}</td><td>${p.toFixed(1)}</td><td><span class="badge" style="background:${ALERT_COLOR[a]||"#FFDC00"}">${esc(a)}</span></td></tr>`
+  ).join("")||`<tr><td colspan="3" style="color:var(--muted)">${locs.length?"Brak aktywnych ostrzeżeń":"Brak danych"}</td></tr>`;
 
   if(!state.selectedLoc && locs.length){
     const defLoc = locs.find(x=>x.city==="Warszawa") || locs[0];
@@ -390,16 +401,16 @@ function render(){
 }
 
 function popup(l){
-  let html=`<div class="pp"><b>${l.city} (${state.hor})</b>`;
+  let html=`<div class="pp"><b>${esc(l.city)} (${state.hor})</b>`;
   if(l.all){ for(const [id,label] of CATS){ const v=l.all[id]; if(!v) continue;
-    html+=`<div class="pr"><span>${label}</span><span style="color:${alertColor(v.alert,v.prob)};font-weight:700">${v.prob.toFixed(1)}% ${v.alert}</span></div>`; } }
-  else html+=`<div class="pr"><span>${CAT_PL[state.cat]}</span><span style="color:${alertColor(l.alert,l.prob)};font-weight:700">${l.prob.toFixed(1)}% ${l.alert}</span></div>`;
+    html+=`<div class="pr"><span>${label}</span><span style="color:${alertColor(v.alert,v.prob)};font-weight:700">${v.prob.toFixed(1)}% ${esc(v.alert)}</span></div>`; } }
+  else html+=`<div class="pr"><span>${CAT_PL[state.cat]}</span><span style="color:${alertColor(l.alert,l.prob)};font-weight:700">${l.prob.toFixed(1)}% ${esc(l.alert)}</span></div>`;
   if(l.obs){
     const o=l.obs;
     html+=`<div class="obs-sep">
       🌡️ ${fmt(o.temperature,"°C")} · 🌬️ ${fmt(o.wind_speed)}/${fmt(o.wind_gusts," km/h")} · 💧 ${fmt(o.precipitation," mm")}<br/>
       ⚡ CAPE: ${fmt(o.cape," J/kg")} · Shear 0–6km: ${fmt(o.wind_shear_0_6km," m/s")} · Lapse: ${fmt(o.lapse_rate_850_500,"°C")}
-      ${o.imgw_station?`<br/>📡 IMGW: ${o.imgw_station}`:""}
+      ${o.imgw_station?`<br/>📡 IMGW: ${esc(o.imgw_station)}`:""}
     </div>`;
   }
   return html+`</div>`;
@@ -408,11 +419,12 @@ function popup(l){
 /* ---------- POLE PROGNOZY OPADÓW (model NWP) ---------- */
 let precipCells=null, heatLayer=null;
 async function loadPrecip(){
-  try{ const r=await fetch("./api/precip_field",{cache:"no-store"}); const j=await r.json(); precipCells=j.cells||[]; }
-  catch(e){ precipCells=[]; }
+  let j={};
+  try{ const r=await fetch("./api/precip_field",{cache:"no-store"}); j=await r.json(); }catch(e){}
+  precipCells=j.cells||[];
   const cap=document.getElementById("precipCaption");
   if(cap) cap.textContent = precipCells.length
-    ? `${precipCells.length} obszarów · pole zmienia się z okresem prognozy — każdy obszar niezależnie`
+    ? `${j.data_source==="SYNTHETIC"?"DANE DEMO · ":""}${j.is_stale?`NIEAKTUALNE (${new Date(j.data_time).toLocaleString("pl-PL")}) · `:""}${precipCells.length} obszarów · pole zmienia się z okresem prognozy — każdy obszar niezależnie`
     : "brak danych prognozy opadów";
   drawPrecipField();
 }
@@ -428,14 +440,16 @@ function drawPrecipField(){
 function togglePrecip(on){ if(on) loadPrecip(); else if(heatLayer){ map.removeLayer(heatLayer); heatLayer=null; } }
 
 /* ---------- RADAR (RainViewer) ---------- */
-let radarLayer=null, radarFrames=[], radarHost="";
+let radarLayer=null, radarFrames=[], radarHost="", radarTs=0;
 async function ensureRadarMeta(){
-  if(radarFrames.length) return;
+  if(radarFrames.length && Date.now()-radarTs<300000) return;
   const r=await fetch("https://api.rainviewer.com/public/weather-maps.json"); const j=await r.json();
-  radarHost=j.host; radarFrames=[...(j.radar.past||[]), ...(j.radar.nowcast||[])];
+  radarHost=j.host; radarFrames=j.radar.past||[]; radarTs=Date.now();
 }
 async function toggleRadar(on){
-  if(on){ await ensureRadarMeta();
+  if(on){
+    try{ await ensureRadarMeta(); }
+    catch(e){ document.getElementById("radarChk").checked=false; alert("Radar RainViewer jest niedostepny"); return; }
     const f=radarFrames[radarFrames.length-1];
     if(radarLayer) map.removeLayer(radarLayer);
     if(f) radarLayer=L.tileLayer(`${radarHost}${f.path}/256/{z}/{x}/{y}/4/1_1.png`,{opacity:.5,zIndex:250}).addTo(map);
@@ -448,20 +462,27 @@ async function loadImgwWarnings(){
   try{
     const r=await fetch("./api/imgw_warnings",{cache:"no-store"});
     const j=await r.json();
-    if(!j.warnings || !j.warnings.length){
-      box.innerHTML=`<span style="color:#3fb950">Brak aktywnych ostrzeżeń meteorologicznych IMGW-PIB.</span>`;
+    if(!r.ok || !Array.isArray(j.warnings)) throw new Error(j.error);
+    const age=j.fetched_age_minutes, ageTxt=age==null?"nigdy nie pobrano":`pobrano ${Math.round(age)} min temu`;
+    const stale=j.known?"":`<div style="color:#ffab40;font-size:11px">Lista może być nieaktualna (${ageTxt}).</div>`;
+    if(!j.warnings.length && !j.known){
+      box.innerHTML=`<span style="color:#ffab40">Brak aktualnych danych IMGW (${ageTxt}) — nie wiadomo, czy obowiązują ostrzeżenia.</span>`;
       return;
     }
-    box.innerHTML=j.warnings.map(w=>`
+    if(!j.warnings.length){
+      box.innerHTML=`<span style="color:#3fb950">Brak aktywnych ostrzeżeń meteorologicznych IMGW-PIB.</span> <span style="font-size:11px">(${ageTxt})</span>`;
+      return;
+    }
+    box.innerHTML=stale+j.warnings.map(w=>`
       <div class="warn-item">
-        <div><b>Stopień ${w.level}: ${w.event}</b> (${w.probability??"—"}% · ${w.teryt_count} pow.)</div>
-        <div style="color:var(--muted);font-size:11px;margin:2px 0">Ważne do: ${w.valid_to?new Date(w.valid_to).toLocaleString("pl-PL"):"—"}</div>
-        <div>${w.content||""}</div>
+        <div><b>Stopień ${esc(w.level)}: ${esc(w.event)}</b> (${esc(w.probability??"—")}% · ${esc(w.teryt_count)} pow.)</div>
+        <div style="color:var(--muted);font-size:11px;margin:2px 0">Ważne: ${w.valid_from?new Date(w.valid_from).toLocaleString("pl-PL"):"—"} – ${w.valid_to?new Date(w.valid_to).toLocaleString("pl-PL"):"—"}</div>
+        <div>${esc(w.content)}</div>
       </div>`).join("");
-  }catch(e){ box.innerHTML=`<span style="color:var(--muted)">Brak danych IMGW.</span>`; }
+  }catch(e){ box.innerHTML=`<span style="color:#ffab40">Brak danych IMGW — nie wiadomo, czy obowiązują ostrzeżenia.</span>`; }
 }
 
-/* ---------- ZJAWISKA HISTORYCZNE 2024 (IMGW) ---------- */
+/* ---------- ZJAWISKA ZAREJESTROWANE (IMGW synop / ESWD / weryfikacja live) ---------- */
 const HIST_COL = { thunderstorm:"#a371f7", heavy_rain:"#388bfd", hail:"#79c0ff", hurricane_wind:"#f0883e", tornado:"#ff4136" };
 async function toggleHist(on){
   const cap=document.getElementById("histCaption");
@@ -470,53 +491,60 @@ async function toggleHist(on){
   try{
     const r=await fetch("./api/historical_events?limit=400",{cache:"no-store"});
     const j=await r.json();
+    if(!r.ok) throw new Error(j.error);
     histLayer.clearLayers();
     (j.events||[]).forEach(ev=>{
       const col=HIST_COL[ev.category]||"#ffdc00";
       L.circleMarker([ev.lat, ev.lon], {
         radius:5, color:"#0f1419", weight:1, fillColor:col, fillOpacity:0.9
       }).bindPopup(
-        `<b>${ev.category_pl}</b> (${ev.city})<br/>📅 ${ev.date} ${ev.time||""}<br/>📡 ${ev.source}<br/><span style="font-size:11px;color:#555">${ev.description||""}</span>`
+        `<b>${esc(ev.category_pl)}</b> (${esc(ev.city)})<br/>📅 ${esc(ev.date)} ${esc(ev.time)}<br/>📡 ${esc(ev.source)}<br/><span style="font-size:11px;color:#555">${esc(ev.description)}</span>`
       ).addTo(histLayer);
     });
     histLayer.addTo(map);
-    cap.textContent=`Wyświetlono ${j.events?.length||0} potwierdzonych zjawisk z hurtowni`;
+    const evs=j.events||[], dates=evs.map(e=>e.date).filter(Boolean).sort();
+    cap.textContent=evs.length
+      ? `${evs.length} najnowszych z ${j.total??evs.length} zdarzeń · ${dates[0]} – ${dates[dates.length-1]} · źródła: ${[...new Set(evs.map(e=>e.source))].join(", ")}`
+      : "Brak zdarzeń w hurtowni";
   }catch(e){ cap.textContent="Błąd ładowania historii"; }
 }
 
 /* ---------- WALIDACJA ---------- */
-function vcolor(v,inv){ const x=inv?1-v:v; return x>=.6?"#2ECC40":x>=.4?"#FFDC00":x>=.25?"#FF851B":"#FF4136"; }
+function vcolor(v,inv){ if(v===null||v===undefined) return "var(--muted)"; const x=inv?1-v:v; return x>=.6?"#2ECC40":x>=.4?"#FFDC00":x>=.25?"#FF851B":"#FF4136"; }
 function renderVerification(){
   const j=state.verifData;
   if(!j) return;
-  const src=(state.verifModel==="real_model" && j.real_model) ? j.real_model : j;
+  const src=(state.verifModel==="real_model" ? j.real_model : j)||{};
+  document.getElementById("verifNote").textContent=state.verifModel==="v1"
+    ? "⚠️ Model v1 uczono i testowano na danych SYNTETYCZNYCH — te metryki nie mówią o trafności dla prawdziwej pogody."
+    : "";
   const per=(src.horizons&&(src.horizons[state.hor]||src.horizons["+0h"]||src.horizons["+1h"]))||{};
   document.getElementById("verifRows").innerHTML=CATS.map(([id,label])=>{ const s=per[id]; if(!s) return "";
     return `<tr><td>${label}</td>
-      <td class="s" style="color:${vcolor(s.CSI)}">${s.CSI}</td>
-      <td class="s" style="color:${vcolor(s.POD)}">${s.POD}</td>
-      <td class="s" style="color:${vcolor(s.FAR,true)}">${s.FAR}</td>
-      <td class="s" style="color:${vcolor(s.BSS)}">${s.BSS}</td></tr>`; }).join("")
+      <td class="s" style="color:${vcolor(s.CSI)}">${fmt(s.CSI)}</td>
+      <td class="s" style="color:${vcolor(s.POD)}">${fmt(s.POD)}</td>
+      <td class="s" style="color:${vcolor(s.FAR,true)}">${fmt(s.FAR)}</td>
+      <td class="s" style="color:${vcolor(s.BSS)}">${fmt(s.BSS)}</td></tr>`; }).join("")
     || `<tr><td colspan="5" style="color:var(--muted)">Brak danych dla wybranego modelu</td></tr>`;
   const gt=j.dw_ground_truth;
   const gtBox=document.getElementById("dwTruthBox");
   if(gt && gtBox){
-    const srcs=Object.entries(gt.by_source||{}).map(([k,v])=>`${k}: ${v}`).join(" · ");
-    gtBox.innerHTML=`Hurtownia (<code>Fact_Zjawiska_Historyczne</code>): <b>${gt.total_events}</b> realnych zdarzeń (${srcs||"brak"})`;
+    const srcs=Object.entries(gt.by_source||{}).map(([k,v])=>`${esc(k)}: ${esc(v)}`).join(" · ");
+    gtBox.innerHTML=`Hurtownia (<code>Fact_Zjawiska_Historyczne</code>): <b>${esc(gt.total_events)}</b> realnych zdarzeń (${srcs||"brak"})`;
   }
 }
 async function loadVerification(){
-  try{ const r=await fetch("./api/verification",{cache:"no-store"}); state.verifData=await r.json(); renderVerification(); }
+  try{ const r=await fetch("./api/verification",{cache:"no-store"}); if(!r.ok) throw 0; state.verifData=await r.json(); renderVerification(); }
   catch(e){ document.getElementById("verifRows").innerHTML=`<tr><td colspan="5" style="color:var(--muted)">brak danych walidacji</td></tr>`; }
 }
 async function loadModels(){
-  try{
-    const r=await fetch("./api/models",{cache:"no-store"});
-    const j=await r.json();
-    const sel=document.getElementById("modelSel");
-    const avail=j.available||["v1"];
-    sel.innerHTML=avail.map(v=>`<option value="${v}" ${v===j.active_version?"selected":""}>Model: ${v}</option>`).join("");
-  }catch(e){}
+  const sel=document.getElementById("modelSel");
+  let j={};
+  try{ const r=await fetch("./api/models",{cache:"no-store"}); if(r.ok) j=await r.json(); }catch(e){}
+  const avail=j.available||[];
+  sel.disabled=!avail.length;
+  sel.innerHTML=(j.active_version?"":`<option value="">Model ML niedostępny</option>`)+
+    avail.map(v=>`<option value="${esc(v)}" ${v===j.active_version?"selected":""}>Model: ${esc(v)}${v==="v1"?" (dane syntetyczne)":""}</option>`).join("");
 }
 
 /* ---------- WYJAŚNIALNOŚĆ (SHAP) ---------- */
@@ -527,26 +555,26 @@ const FEAT_PL={temperature:"Temperatura",humidity:"Wilgotność",pressure:"Ciśn
   gust_speed_ratio:"Porywy/wiatr",month:"Miesiąc",hour:"Godzina"};
 async function explainCity(l){
   const box=document.getElementById("explainBox");
-  box.innerHTML=`Analizuję <b>${l.city}</b> (${state.hor})…`;
+  box.innerHTML=`Analizuję <b>${esc(l.city)}</b> (${state.hor})…`;
   try{
     const r=await fetch(`./api/explain?location_id=${l.location_id}&horizon=${encodeURIComponent(state.hor)}`,{cache:"no-store"});
     const j=await r.json();
-    if(j.error){ box.innerHTML=`<span style="color:#FF851B">${j.error}</span>`; return; }
+    if(j.error){ box.innerHTML=`<span style="color:#FF851B">${esc(j.error)}</span>`; return; }
     const cat=j.explanation.categories.find(c=>c.category===state.cat)||j.explanation.categories[0];
     const maxAbs=Math.max(...cat.contributions.map(c=>Math.abs(c.shap)),0.001);
-    let html=`<div style="color:var(--txt);margin-bottom:6px"><b>${j.city}</b> — ${CAT_PL[state.cat]} (${j.horizon||state.hor})</div>`;
+    let html=`<div style="color:var(--txt);margin-bottom:6px"><b>${esc(j.city)}</b> — ${CAT_PL[state.cat]} (${esc(j.horizon||state.hor)}${j.model_version?` · model ${esc(j.model_version)}`:""})</div>`;
     html+=cat.contributions.map(c=>{
       const w=Math.round(Math.abs(c.shap)/maxAbs*100), pos=c.shap>=0, col=pos?"#FF4136":"#2f81f7";
       return `<div style="margin:5px 0">
         <div style="display:flex;justify-content:space-between;color:var(--txt)">
-          <span>${FEAT_PL[c.feature]||c.feature} <span style="color:var(--muted)">= ${c.value}</span></span>
-          <span style="color:${col}">${pos?"+":""}${c.shap}</span></div>
+          <span>${FEAT_PL[c.feature]||esc(c.feature)} <span style="color:var(--muted)">= ${esc(c.value)}</span></span>
+          <span style="color:${col}">${pos?"+":""}${esc(c.shap)}</span></div>
         <div style="background:#222c3c;border-radius:3px;height:7px;margin-top:2px">
           <div style="width:${w}%;height:7px;border-radius:3px;background:${col}"></div></div></div>`;
     }).join("");
     html+=`<div style="font-size:11px;color:var(--muted);margin-top:6px">🔴 zwiększa ryzyko · 🔵 zmniejsza (wartości SHAP w log-odds)</div>`;
     box.innerHTML=html;
-  }catch(e){ box.innerHTML=`<span style="color:#FF851B">Błąd: ${e}</span>`; }
+  }catch(e){ box.innerHTML=`<span style="color:#FF851B">Błąd: ${esc(e)}</span>`; }
 }
 
 /* ---------- odświeżanie ręczne i live ---------- */
@@ -556,11 +584,9 @@ async function triggerRefresh(){
   try{
     const r=await fetch("./api/refresh",{method:"POST"});
     const j=await r.json();
-    if(r.ok && j.status==="ok"){
-      await Promise.all([loadLive(), loadImgwWarnings(), loadPrecip()]);
-    } else {
-      alert(j.message || j.error || "Nie udalo sie odswiezyc");
-    }
+    // takze po nieudanym cyklu: ostrzezenia i obserwacje IMGW mogly sie odswiezyc
+    await Promise.all([loadLive(), loadImgwWarnings(), loadPrecip()]);
+    if(!r.ok || j.status!=="ok") alert(j.message || j.error || "Nie udalo sie odswiezyc");
   }catch(e){ alert("Blad polaczenia: "+e); }
   finally{ btn.disabled=false; btn.textContent="🔄 Odśwież dane"; }
 }
@@ -571,22 +597,37 @@ async function loadLive(){
   if(!data||data.error||!data.locations?.length){
     try{ const r=await fetch("./data/predictions.json",{cache:"no-store"}); if(r.ok){ data=await r.json(); fromFallback=true; } }catch(e){}
   }
-  if(!data){ document.getElementById("upd").textContent="Brak danych (uruchom ETL i serwer)"; return; }
+  if(!data){
+    document.getElementById("upd").innerHTML=`<span class="pill pill-warn">● BRAK POŁĄCZENIA Z DANYMI</span>` +
+      (state.live?` <span>na mapie ostatnio pobrane dane</span>`:` <span>uruchom ETL i serwer</span>`);
+    return;
+  }
+  const same=state.live && ["last_update","model_version","data_source"].every(k=>state.live[k]===data[k])
+             && state.live.locations.length===data.locations.length;
   state.live=data;
   const u=data.last_update?new Date(data.last_update).toLocaleString("pl-PL"):"—";
   let badge="";
+  if(isSynthetic()){
+    badge=`<span class="pill pill-demo">● DANE DEMO (syntetyczne)</span> `;
+  }
   if(fromFallback){
-    badge=`<span class="pill pill-warn">● FALLBACK STATYCZNY</span>`;
+    badge+=`<span class="pill pill-warn">● FALLBACK STATYCZNY</span>`;
   } else if(data.is_stale){
-    badge=`<span class="pill pill-warn">● NIEAKTUALNE (${data.data_age_minutes ?? "?"} min temu)</span>`;
-  } else {
+    badge+=`<span class="pill pill-warn">● NIEAKTUALNE (${data.data_age_minutes ?? "?"} min temu)</span>`;
+  } else if(!isSynthetic()){
     badge=`<span class="pill pill-live">● LIVE · ${data.data_age_minutes} min temu (Open-Meteo + IMGW)</span>`;
   }
+  if(data.model_version==="v1") badge+=` <span class="pill pill-warn" title="Model v1 nie widział prawdziwych pomiarów: prawdopodobieństwa są poglądowe i nie zastępują ostrzeżeń IMGW.">model v1: uczony na danych syntetycznych</span>`;
+  document.getElementById("obsKind").textContent=isSynthetic()?"(dane demo, syntetyczne)":"(Open-Meteo + IMGW)";
   document.getElementById("upd").innerHTML=`${badge} <span>Ostatni cykl: ${u} · ${data.locations.length} lokalizacji</span>`;
+  if(same) return; // bez przerysowania: nie zamyka otwartego dymku
   populateFilters();
   updateLegend();
   renderSummary();
+  const prev=state.selectedLoc;
   render();
+  const sel=prev && activeLocations().find(l=>l.location_id===prev.location_id);
+  if(sel) selectLocation(sel, false); // panel boczny ma pokazywac te same dane co mapa
 }
 
 build(); refreshSeg(); updateLegend(); loadModels(); loadLive(); loadVerification(); loadImgwWarnings();
@@ -594,6 +635,7 @@ loadPrecip();
 setInterval(loadLive,60000);
 setInterval(loadImgwWarnings,300000);
 setInterval(loadPrecip,900000);
+setInterval(()=>{ if(document.getElementById("radarChk").checked) toggleRadar(true); },300000);
 </script>
 </body>
 </html>

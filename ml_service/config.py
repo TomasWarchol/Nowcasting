@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-MODELS_DIR = BASE_DIR / "models"
+# NOWCASTING_MODELS_DIR nadpisuje katalog modeli (tak samo w skryptach ml_training/)
+MODELS_DIR = Path(os.getenv("NOWCASTING_MODELS_DIR", "").strip() or BASE_DIR / "models")
 MODEL_VERSION = os.getenv("NOWCASTING_MODEL_VERSION", "v1").strip() or "v1"
 DEFAULT_MODEL = MODELS_DIR / f"model_{MODEL_VERSION}.pkl"
 THRESHOLDS_PATH = BASE_DIR.parent / "config" / "alert_thresholds.json"
@@ -15,7 +16,7 @@ PORT = 8000
 _DEFAULT_THRESHOLDS: dict[int, tuple[int, int, int]] = {
     1: (30, 60, 80),   # Intensywny deszcz
     2: (30, 60, 80),   # Grad
-    3: (30, 60, 80),   # Burza
+    3: (16, 40, 60),   # Burza
     4: (30, 60, 80),   # Huragan/Porywisty wiatr
     5: (10, 30, 50),   # Tornado
 }
@@ -31,8 +32,8 @@ def load_alert_thresholds() -> dict[int, tuple[int, int, int]]:
                 int(cid): (int(v["yellow"]), int(v["orange"]), int(v["red"]))
                 for cid, v in cats.items()
             }
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"  [ml] nie wczytano progow z {THRESHOLDS_PATH} ({e}); uzywam domyslnych", flush=True)
     return dict(_DEFAULT_THRESHOLDS)
 
 

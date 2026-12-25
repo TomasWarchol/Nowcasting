@@ -10,10 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir \
-    fastapi>=0.110 uvicorn[standard]>=0.27 httpx>=0.27 \
-    sqlalchemy>=2.0 pyodbc>=5.1 numpy>=1.26 \
-    scikit-learn>=1.4 xgboost>=2.0 joblib>=1.3
+# Ta sama lista co w obrazie ML: ETL i dashboard wczytuja model lokalnie, gdy mikroserwis nie odpowiada
+COPY ml_service/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 COPY config /app/config
 COPY database /app/database

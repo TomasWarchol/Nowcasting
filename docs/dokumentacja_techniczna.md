@@ -1,6 +1,8 @@
 # 🌩️ Dokumentacja Techniczna: System Nowcasting
 ## Hurtownia Danych i System Predykcyjny dla Gwałtownych Zjawisk Pogodowych
 
+> **Dokument archiwalny — pierwotny projekt systemu.** Zakładał ETL w SSIS i prezentację w Power BI; powstał ETL w Pythonie (`etl/`) i mapa Leaflet (`dashboard/`), a liczby i struktura katalogów poniżej nie odpowiadają kodowi. Stan faktyczny opisuje [DOKUMENTACJA_OPROGRAMOWANIA.md](DOKUMENTACJA_OPROGRAMOWANIA.md).
+
 ---
 
 ## 1. Podsumowanie Projektu

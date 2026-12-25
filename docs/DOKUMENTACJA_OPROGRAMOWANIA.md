@@ -27,7 +27,7 @@ Aplikacja może być wykorzystywana przez:
 
 ### 1.3. Zakres funkcjonalny
 Aplikacja umożliwia:
-- cykliczne (domyślnie co 15 minut) oraz ręczne pobieranie danych pogodowych dla **280 lokalizacji** (miast i punktów gęstej siatki geograficznej w granicach Polski) z **Open-Meteo (`best_match`)** oraz sieci stacji telemetrycznych i ostrzeżeń **IMGW-PIB**;
+- cykliczne (domyślnie co 15 minut) oraz ręczne pobieranie danych pogodowych dla **238 lokalizacji** (miast i punktów gęstej siatki geograficznej w granicach Polski) z **Open-Meteo (`best_match`)** oraz sieci stacji telemetrycznych i ostrzeżeń **IMGW-PIB**;
 - fuzję danych modelowych (w tym poziomów izobarycznych `850 hPa` i `500 hPa`) z najbliższymi stacjami naziemnymi IMGW w promieniu 30 km;
 - wieloetykietową predykcję prawdopodobieństwa (`0–100%`) oraz poziomu alertu (`GREEN`, `YELLOW`, `ORANGE`, `RED`) dla **5 kategorii zjawisk**:
   1. *Intensywny deszcz* (`heavy_rain`),
@@ -44,9 +44,9 @@ Aplikacja umożliwia:
 - automatyczną weryfikację online (zapis potwierdzonych zjawisk do hurtowni) oraz wysyłkę/logowanie powiadomień o alertach `ORANGE`/`RED` z histerezą czasową (JSONL, Webhook HTTP, Telegram).
 
 ### 1.4. Ograniczenia
-- Obszar analizy jest ograniczony do terytorium Polski (280 predefiniowanych punktów w `dw.Dim_Lokalizacja`, zakres szerokości geograficznej `49.08°–54.80° N` i długości `14.18°–24.08° E`).
-- Jakość prognoz w czasie rzeczywistym zależy od dostępności i aktualności zewnętrznych serwisów API (Open-Meteo — darmowy limit 10 000 zapytań/dobę; IMGW-PIB; RainViewer). W razie awarii Open-Meteo potok ETL posiada tryb awaryjny generujący dane syntetyczne.
-- Model `v1` jest modelem bazowym wytrenowanym na danych syntetycznych opartych o zależności fizyczne, natomiast model `v2_real` wymaga jednorazowego pobrania historycznych danych IMGW/Open-Meteo (artefakty `.pkl` i surowe pliki danych nie są przechowywane w repozytorium Git). W zbiorze IMGW 2024 nie odnotowano przypadków tornad (`Pos=0`), przez co skuteczność klasyfikacji kategorii `tornado` w wariancie `v2_real` wymaga uzupełnienia raportami ESWD.
+- Obszar analizy jest ograniczony do terytorium Polski (238 predefiniowanych punktów: 212 miast i 26 punktów siatki w `dw.Dim_Lokalizacja`, zakres szerokości geograficznej `49.08°–54.80° N` i długości `14.18°–24.08° E`).
+- Jakość prognoz w czasie rzeczywistym zależy od dostępności i aktualności zewnętrznych serwisów API (Open-Meteo — darmowy limit 10 000 zapytań/dobę; IMGW-PIB; RainViewer). Jedno pobranie całej siatki to ok. 405 wywołań według wagi Open-Meteo, dlatego prognoza jest pobierana co ok. 65 minut, a cykle pomiędzy pobraniami korzystają z zapisanych odpowiedzi. W razie awarii Open-Meteo używana jest prognoza zapisana nie dawniej niż 3 godziny wcześniej; gdy jej nie ma, cykl kończy się statusem `Failed`, a mapa oznacza dane jako nieaktualne. Dane syntetyczne powstają wyłącznie po jawnym użyciu `--synthetic` / `--demo-storm`.
+- Model `v1` jest modelem bazowym wytrenowanym na danych syntetycznych opartych o zależności fizyczne: jego metryki mierzą odtworzenie reguł generatora, a nie trafność dla prawdziwej pogody (dashboard oznacza to przy każdym wyniku). Natomiast model `v2_real` wymaga jednorazowego pobrania historycznych danych IMGW/Open-Meteo (artefakty `.pkl` i surowe pliki danych nie są przechowywane w repozytorium Git). W zbiorze IMGW 2024 nie odnotowano przypadków tornad (`Pos=0`), przez co skuteczność klasyfikacji kategorii `tornado` w wariancie `v2_real` wymaga uzupełnienia raportami ESWD.
 - W wersji 1.0 aplikacja nie posiada systemu kont użytkowników, autoryzacji ról ani wbudowanego eksportu raportów do PDF/CSV z poziomu interfejsu webowego.
 
 ---
@@ -56,10 +56,10 @@ Aplikacja umożliwia:
 | ID | Wymaganie | Opis |
 |---|---|---|
 | **WF-01** | Ekstrakcja danych pogodowych | System cyklicznie (co 15 min) lub na żądanie pobiera dane Open-Meteo (`best_match`, paczki po 60 lokalizacji) oraz dane stacji telemetrycznych i ostrzeżeń IMGW-PIB. |
-| **WF-02** | Transformacja i fuzja danych | System waliduje zakresy fizyczne pomiarów, dopasowuje najbliższe stacje IMGW w promieniu 30 km (wzór Haversine) oraz oblicza parametry pochodne (m.in. uskok wiatru 0–6 km, *lapse rate* 850–500 hPa, trendy godzinowe, normalizacja CIN). |
+| **WF-02** | Transformacja i fuzja danych | System waliduje zakresy fizyczne pomiarów, dopasowuje najbliższe stacje IMGW w promieniu 30 km (pomija pomiary starsze niż 60 min) (wzór Haversine) oraz oblicza parametry pochodne (m.in. uskok wiatru 0–6 km, *lapse rate* 850–500 hPa, trendy godzinowe, normalizacja CIN). |
 | **WF-03** | Predykcja ML dla 5 zjawisk i 4 horyzontów | Mikroserwis ML przyjmuje 19-cechowe wektory i zwraca skalibrowane prawdopodobieństwa (`0–100%`) oraz poziom alertu (`GREEN`/`YELLOW`/`ORANGE`/`RED`) dla 5 kategorii w horyzontach `+0h`, `+1h`, `+2h`, `+3h`. |
 | **WF-04** | Zapis w hurtowni danych i audyt | Potok ETL zapisuje pomiary i predykcje do schematu gwiazdy `dw`, wyznacza `AlertLevel` na podstawie wspólnej konfiguracji progów, rejestruje wynik cyklu w `dw.ETL_AuditLog` oraz czyści dane `dsa` starsze niż 24 h. |
-| **WF-05** | Interaktywna mapa zagrożeń | Użytkownik widzi na mapie Polski 280 punktów oznaczonych kolorem i rozmiarem proporcjonalnym do ryzyka oraz może przełączać zjawisko, horyzont czasowy (`+0h..+3h`), filtrować po województwie i wyszukiwać miasta. |
+| **WF-05** | Interaktywna mapa zagrożeń | Użytkownik widzi na mapie Polski 238 punktów oznaczonych kolorem i rozmiarem proporcjonalnym do ryzyka oraz może przełączać zjawisko, horyzont czasowy (`+0h..+3h`), filtrować po województwie i wyszukiwać miasta. |
 | **WF-06** | Warstwy przestrzenne mapy | Użytkownik może włączać i wyłączać warstwę prognozy opadów NWP (mapa ciepła Leaflet.heat), radar opadów RainViewer oraz warstwę potwierdzonych zjawisk historycznych z hurtowni. |
 | **WF-07** | Podgląd obserwacji i historii | Po kliknięciu lokalizacji aplikacja wyświetla bieżące parametry meteorologiczne (w tym dane dopasowanej stacji IMGW) oraz wykres trendu temperatury i porywów wiatru z ostatnich maksymalnie 24 pomiarów. |
 | **WF-08** | Oficjalne ostrzeżenia IMGW-PIB | Aplikacja pobiera i prezentuje aktywne ostrzeżenia meteorologiczne IMGW wraz ze stopniem zagrożenia, prawdopodobieństwem, liczbą powiatów i okresem ważności. |
@@ -74,18 +74,18 @@ Aplikacja umożliwia:
 
 - **Zgodność z przeglądarkami:** interfejs webowy działa w aktualnych wersjach przeglądarek Chrome, Edge i Firefox z obsługą HTML5 Canvas i JavaScript ES2020+.
 - **Język i ergonomia interfejsu:** interfejs użytkownika, legendy, komunikaty statusu oraz opisy cech są prezentowane w języku polskim; zastosowano ciemny motyw optymalizowany pod czytelność skali kolorów alertów.
-- **Świeżość i sygnalizacja stanu danych:** aplikacja automatycznie odświeża widoki (predykcje co 60 s, ostrzeżenia IMGW co 5 min, pole opadów co 15 min) i wyraźnie sygnalizuje stan danych etykietą `LIVE`, `NIEAKTUALNE` (wiek danych > 30 min) lub `FALLBACK STATYCZNY`.
+- **Świeżość i sygnalizacja stanu danych:** aplikacja automatycznie odświeża widoki (predykcje co 60 s, ostrzeżenia IMGW co 5 min, pole opadów co 15 min) i wyraźnie sygnalizuje stan danych etykietą `LIVE`, `NIEAKTUALNE` (wiek danych > 35 min), `DANE DEMO (syntetyczne)` lub `FALLBACK STATYCZNY`.
 - **Wydajność:**
-  - inferencja wsadowa dla 1000 wektorów × 5 kategorii w modelu `v1` trwa **~109,5 ms** (bramka jakości w testach: `<= 5000 ms`);
+  - inferencja wsadowa dla 1000 wektorów × 5 kategorii w modelu `v1` trwa **~30–50 ms** (bramka jakości w testach: `<= 5000 ms`);
   - zapytania do Open-Meteo wykonywane są wsadowo (domyślnie 60 lokalizacji w jednym żądaniu HTTP), a zapisy do SQL Server wykorzystują masowy tryb `fast_executemany`;
-  - ręczne odświeżanie z poziomu dashboardu chronione jest blokadą współbieżności oraz okresem karencji (cooldown) **60 sekund**;
+  - ręczne odświeżanie z poziomu dashboardu chronione jest blokadą cyklu w bazie (`sp_getapplock`, wspólną dla schedulera, uruchomień ręcznych i dashboardu; odpowiedź `409`) oraz okresem karencji (cooldown) **60 sekund**;
   - renderowanie mapy Leaflet korzysta z trybu `preferCanvas: true` zapewniającego płynność dla setek punktów.
 - **Niezawodność i odporność na błędy:**
-  - komunikacja HTTP z zewnętrznymi API realizuje mechanizm ponawiania (domyślnie 3 próby z wykładniczym opóźnieniem backoff dla błędów `429/5xx`);
+  - komunikacja HTTP z zewnętrznymi API realizuje mechanizm ponawiania (domyślnie 3 próby z wykładniczym opóźnieniem dla błędów sieci i `429/5xx`; pozostałe `4xx` nie są ponawiane);
   - w przypadku niedostępności mikroserwisu ML (`:8000`) potok ETL i funkcja `/api/explain` automatycznie przełączają się na inferencję lokalną z pliku modelu;
-  - przy niedostępności API Open-Meteo ekstraktor przechodzi w tryb danych syntetycznych, a frontend obsługuje awaryjny odczyt z pliku statycznego `/data/predictions.json`;
-  - środowisko Docker Compose definiuje polityki `restart: unless-stopped` oraz kontrole stanu (`healthcheck`) dla bazy, mikroserwisu ML i dashboardu.
-- **Konfigurowalność i przenośność:** parametry połączeń, URL-e usług oraz kanały powiadomień mogą być nadpisywane zmiennymi środowiskowymi (podejście 12-factor, plik `.env`), a skrypty migracyjne SQL `01..13` są w pełni idempotentne i działają zarówno w Windows LocalDB, jak i w kontenerze SQL Server 2022 na Linuksie.
+  - przy niedostępności API Open-Meteo ekstraktor korzysta z zapisanej prognozy (do 3 godzin), a ostrzeżenia i pomiary IMGW odświeżają się niezależnie; frontend obsługuje awaryjny odczyt z pliku statycznego `/data/predictions.json`;
+  - środowisko Docker Compose definiuje polityki `restart: unless-stopped` oraz kontrole stanu (`healthcheck`) dla bazy, mikroserwisu ML (`/ready`: załadowany model) i dashboardu.
+- **Konfigurowalność i przenośność:** parametry połączeń, URL-e usług oraz kanały powiadomień mogą być nadpisywane zmiennymi środowiskowymi (podejście 12-factor, plik `.env`), a skrypty migracyjne SQL `01..14` są w pełni idempotentne i działają zarówno w Windows LocalDB, jak i w kontenerze SQL Server 2022 na Linuksie.
 
 ---
 
@@ -158,10 +158,10 @@ flowchart TB
 ```
 
 Przepływ typowego cyklu pracy systemu:
-1. **Inicjalizacja:** przy pierwszym uruchomieniu (`start.py` lub kontener `db_init`) wdrażana jest baza `Nowcasting` (skrypty SQL `01..13` + zasilenie 280 punktów Polski) oraz weryfikowana jest obecność artefaktu modelu (`model_v1.pkl`).
-2. **Ekstrakcja:** `extract.py` pobiera paczkami (po 60 lokalizacji) godzinowe prognozy Open-Meteo (okno `t-1h .. t+3h`) oraz aktualne pomiary ze stacji IMGW i oficjalne ostrzeżenia IMGW, zapisując surowe odpowiedzi w `dsa.stg_RawApiResponse` i `dw.Fact_Ostrzezenia_IMGW`.
-3. **Transformacja:** `transform.py` parsuje JSON, waliduje zakresy fizyczne, dopasowuje najbliższe stacje IMGW w promieniu 30 km, oblicza wektorowy uskok wiatru `0–6 km`, *lapse rate* `850–500 hPa`, depresję punktu rosy oraz trendy godzinowe, budując po 4 wektory (`+0h..+3h`) na każdą lokalizację w `dsa.stg_MLInputVectors`.
-4. **Inferencja ML:** `inference.py` wysyła nieprzetworzone wektory paczkami (po 600 sztuk) na `POST /predict` mikroserwisu `ml_service` i zapisuje wyniki (`280 × 4 × 5 = 5600` predykcji na cykl) w `dsa.stg_MLPredictions`.
+1. **Inicjalizacja:** przy pierwszym uruchomieniu (`start.py` lub kontener `db_init`) wdrażana jest baza `Nowcasting` (skrypty SQL `01..14` + zasilenie 238 punktów Polski), a brakujący model `v1` jest trenowany automatycznie (`ensure_model.py`).
+2. **Ekstrakcja:** `extract.py` pobiera paczkami (po 60 lokalizacji) godzinowe prognozy Open-Meteo (12 h naprzód; cykl wycina z nich okno `t-1h .. t+3h`) oraz aktualne pomiary ze stacji IMGW i oficjalne ostrzeżenia IMGW, zapisując surowe odpowiedzi w `dsa.stg_RawApiResponse` i `dw.Fact_Ostrzezenia_IMGW`.
+3. **Transformacja:** `transform.py` parsuje JSON, waliduje zakresy fizyczne, dopasowuje najbliższe stacje IMGW w promieniu 30 km (pomija pomiary starsze niż 60 min), oblicza wektorowy uskok wiatru `0–6 km`, *lapse rate* `850–500 hPa`, depresję punktu rosy oraz trendy godzinowe, budując po 4 wektory (`+0h..+3h`) na każdą lokalizację w `dsa.stg_MLInputVectors`.
+4. **Inferencja ML:** `inference.py` wysyła nieprzetworzone wektory paczkami (po 600 sztuk) na `POST /predict` mikroserwisu `ml_service` i zapisuje wyniki (`238 × 4 × 5 = 4760` predykcji na cykl) w `dsa.stg_MLPredictions`.
 5. **Ładowanie i post-processing:** `load.py` przenosi pomiary do `dw.Fact_Pomiary_API` i predykcje do `dw.Fact_Predykcje_Modelu` (z wyznaczeniem `AlertLevel`). Następnie `verify_online.py` rejestruje potwierdzone zjawiska w `dw.Fact_Zjawiska_Historyczne`, `notifier.py` obsługuje powiadomienia `ORANGE`/`RED` z histerezą, a `cleanup.py` usuwa stare dane ze stagingu (`dsa.sp_CleanupDSA`). Całość jest odnotowywana w `dw.ETL_AuditLog`.
 6. **Prezentacja:** użytkownik otwiera dashboard w przeglądarce (`http://127.0.0.1:8050`), który odpytuje REST API (`dashboard/server.py`), wyświetla mapę zagrożeń, obserwacje, ostrzeżenia IMGW, wyjaśnienia SHAP i metryki walidacji.
 
@@ -169,10 +169,10 @@ Przepływ typowego cyklu pracy systemu:
 
 | Katalog / Plik | Rola modułu | Kluczowe komponenty |
 |---|---|---|
-| `database/` | Definicja i wdrożenie hurtowni danych | Skrypty SQL `01_create_schemas.sql` .. `13_create_notifications_and_verification.sql`, `deploy_database.py`, `seed_dense_grid.py` (280 lokalizacji) |
+| `database/` | Definicja i wdrożenie hurtowni danych | Skrypty SQL `01_create_schemas.sql` .. `14_data_source.sql`, `deploy_database.py`, `seed_dense_grid.py` (238 lokalizacji) |
 | `etl/` | Potok pozyskiwania, przetwarzania i ładowania danych | `run_pipeline.py` (orkiestrator), `db.py`, `extract.py`, `transform.py`, `inference.py`, `load.py`, `verify_online.py`, `notifier.py`, `cleanup.py` |
 | `ml_service/` | Mikroserwis inferencji i wyjaśnialności ML (`:8000`) | `main.py` (FastAPI), `model.py` (`NowcastingModel`), `feature_engineering.py` (19 cech), `schemas.py`, `config.py` |
-| `ml_training/` | Trening, strojenie i walidacja modeli ML | `data_preparation.py`, `train_model.py` (`v1`), `train_real_model.py` (`v2_real`), `fetch_imgw_history.py`, `fetch_openmeteo_history.py`, `import_eswd.py`, `verification.py`, `evaluate_model.py`, `hyperparameter_tuning.py` |
+| `ml_training/` | Trening, strojenie i walidacja modeli ML | `data_preparation.py`, `ensure_model.py`, `train_model.py` (`v1`), `train_real_model.py` (`v2_real`), `fetch_imgw_history.py`, `fetch_openmeteo_history.py`, `import_eswd.py`, `verification.py`, `evaluate_model.py`, `hyperparameter_tuning.py` |
 | `dashboard/` | Warstwa prezentacji (API + SPA, `:8050`) | `server.py` (FastAPI), `index.html` (Leaflet SPA), `export_data.py` |
 | `config/` | Centralna konfiguracja aplikacji | `api_config.json`, `alert_thresholds.json`, `grid_config.json` |
 | `docker/` & `docker-compose.yml` | Środowisko kontenerowe 24/7 | `Dockerfile.app`, `Dockerfile.ml`, 5 serwisów (`db`, `db_init`, `ml_service`, `etl_worker`, `dashboard`) |
@@ -295,12 +295,12 @@ erDiagram
 
 **Warstwa `dw` (Data Warehouse):**
 - **Wymiary:**
-  - `dw.Dim_Lokalizacja` — 280 aktywnych lokalizacji (miasta + punkty siatki w wielokącie granic Polski), unikalny `GridCellID`, typ przestrzenny `GEOGRAPHY` z indeksem `SIX_Lokalizacja_GeoPoint`.
+  - `dw.Dim_Lokalizacja` — 238 aktywnych lokalizacji (miasta + punkty siatki w wielokącie granic Polski), unikalny `GridCellID`, typ przestrzenny `GEOGRAPHY` z indeksem `SIX_Lokalizacja_GeoPoint`.
   - `dw.Dim_Kategorie_Zjawisk` — słownik 5 zjawisk pogodowych i ich progów ostrzegawczych.
-  - `dw.Dim_Czas` — wymiar czasu o granulacji 15-minutowej z kluczem `TimeKey` w formacie `YYYYMMDDHHMM` (typ `BIGINT`), automatycznie uzupełniany przez `ensure_time_key()`.
+  - `dw.Dim_Czas` — wymiar czasu o granulacji 15-minutowej z kluczem `TimeKey` w formacie `YYYYMMDDHHMM` (typ `BIGINT`), automatycznie uzupełniany przez `ensure_time_key()`. Czas jest lokalny (Europe/Warsaw) niezależnie od strefy serwera; `DayOfWeek`: 1 = niedziela .. 7 = sobota.
 - **Fakty i tabele operacyjne:**
   - `dw.Fact_Pomiary_API` — ziarno: `LocationID × TimeKey`; rzeczywiste parametry atmosferyczne z Open-Meteo i IMGW.
-  - `dw.Fact_Predykcje_Modelu` — główna tabela nowcastingu; ziarno: `LocationID × CategoryID × TimeKey × ForecastPeriod`; ograniczenia `CHECK (Probability_Pct BETWEEN 0 AND 100)` oraz `CHECK (ForecastPeriod IN ('+0h', '+1h', '+2h', '+3h'))`.
+  - `dw.Fact_Predykcje_Modelu` — główna tabela nowcastingu; ziarno: `LocationID × CategoryID × TimeKey × ForecastPeriod`; ograniczenia `CHECK (Probability_Pct BETWEEN 0 AND 100)` oraz `CHECK (ForecastPeriod IN ('+0h', '+1h', '+2h', '+3h'))`. Kolumna `DataSource` (`LIVE` / `SYNTHETIC`) oddziela dane demo: nie trafiają one do *ground truth*, powiadomień ani widoku `vw_ModelAccuracy`.
   - `dw.Fact_Zjawiska_Historyczne` — potwierdzone zjawiska (*ground truth*) z `IMGW_SYNOP`, `LIVE_IMGW_OM` oraz `ESWD` (z indeksem deduplikującym `IX_HistEvent_Dedup`).
   - `dw.Fact_Ostrzezenia_IMGW` — aktualne oficjalne ostrzeżenia meteorologiczne IMGW-PIB (`ExternalID`, `EventName`, `SeverityLevel`, `ValidFrom`, `ValidTo`, `TerytList`).
   - `dw.ETL_AuditLog` — rejestr każdego cyklu ETL (czas startu/zakończenia, status `Running`/`Success`/`Failed`, liczniki rekordów, treść ewentualnego błędu).
@@ -362,13 +362,13 @@ Każdy wektor wejściowy modelu ML (`ml_service/feature_engineering.py`) składa
 
 ### 6.2. Model predykcyjny XGBoost i kalibracja prawdopodobieństw
 
-- **Architektura:** podejście wieloetykietowe **One-vs-Rest** — oddzielny klasyfikator binarny dla każdej pary `(horyzont, kategoria)`, łącznie **20 klasyfikatorów** (`4 horyzonty × 5 kategorii`) zapisanych w jednym artefakcie `.pkl` (`joblib`).
+- **Architektura:** podejście wieloetykietowe **One-vs-Rest** — oddzielny klasyfikator binarny dla każdej pary `(horyzont, kategoria)`, łącznie **20 klasyfikatorów** w `v1` (`4 horyzonty × 5 kategorii`; `v2_real` używa jednego zestawu 5 klasyfikatorów dla wszystkich horyzontów) zapisanych w jednym artefakcie `.pkl` (`joblib`).
 - **Algorytm bazowy:** `XGBClassifier` (`tree_method="hist"`, `eval_metric="logloss"`, `n_estimators=300`, `max_depth=5`, `learning_rate=0.08`, `subsample=0.85`, `colsample_bytree=0.85`, `reg_lambda=1.5`).
 - **Obsługa niezbalansowania klas:** automatyczny parametr `scale_pos_weight = liczba_negatywnych / liczba_pozytywnych`.
 - **Kalibracja prawdopodobieństw:** każdy klasyfikator jest opakowany w `CalibratedClassifierCV(method="isotonic", cv=3)`, dzięki czemu zwracane wartości w `%` odpowiadają realnym częstościom występowania zjawisk i mogą być bezpośrednio porównywane z progami alertów.
 - **Dwa warianty modelu:**
-  - **`v1`** (`ml_training/train_model.py`) — 40 000 próbek syntetycznych (podział 28 000 / 6 000 / 6 000) opartych o fizyczne reguły konwekcji; automatycznie trenowany przez `start.py`, gdy brak artefaktu.
-  - **`v2_real`** (`ml_training/train_real_model.py`) — 87 665 realnych obserwacji godzinowych z 2024 r. (IMGW `terminowe/synop` + Open-Meteo Historical Forecast) z **podziałem chronologicznym** bez wycieku danych (*train* `< 2024-08-01`: 51 104 próbek, *test* `>= 2024-08-01`: 36 561 próbek).
+  - **`v1`** (`ml_training/train_model.py`) — 120 000 próbek syntetycznych (podział 84 000 / 18 000 / 18 000) opartych o fizyczne reguły konwekcji; częstość zjawisk jest taka sama w każdym horyzoncie; automatycznie trenowany, gdy brak artefaktu.
+  - **`v2_real`** (`ml_training/train_real_model.py`) — 87 655 realnych obserwacji godzinowych z 2024 r. (IMGW `terminowe/synop` + Open-Meteo Historical Forecast) z **podziałem chronologicznym** bez wycieku danych (*train* `< 2024-08-01`: 51 104 próbek, *test* `>= 2024-08-01`: 36 551 próbek). Oś czasu to UTC, a cechy są liczone tak samo jak w ETL (sprawdza to `tests/test_real_model.py`).
 
 ### 6.3. Klasyfikacja poziomów alertu i histereza powiadomień
 
@@ -376,8 +376,29 @@ Jedynym źródłem prawdy dla progów alertów jest plik `config/alert_threshold
 
 | Kategoria | `GREEN` (brak) | `YELLOW` (niskie) | `ORANGE` (wysokie) | `RED` (bardzo wysokie) |
 |---|---|---|---|---|
-| Intensywny deszcz, Grad, Burza, Porywisty wiatr | `< 30%` | `30% – 59.9%` | `60% – 79.9%` | `>= 80%` |
+| Burza | `< 16%` | `16% – 39.9%` | `40% – 59.9%` | `>= 60%` |
+| Intensywny deszcz, Grad, Porywisty wiatr | `< 30%` | `30% – 59.9%` | `60% – 79.9%` | `>= 80%` |
 | Tornado / Trąba powietrzna | `< 10%` | `10% – 29.9%` | `30% – 49.9%` | `>= 50%` |
+
+**Skąd te progi.** Oba modele porównano z pomiarami 10 stacji IMGW z całego 2024 r. (87 655 godzin; `v2_real` w walidacji krzyżowej tygodniami, `v1` wprost). Próg jest wspólny dla obu modeli. „Wykryte” i „trafne” dotyczą dokładnej godziny i stacji, więc są surowsze niż ocena „czy tego dnia grzmiało”.
+
+| Zjawisko (zdarzenia) | Próg żółty | `v2_real`: wykryte / trafne alerty | `v1`: wykryte / trafne alerty | Wniosek |
+|---|---:|---:|---:|---|
+| Burza (797) | 16% | 35% / 32% | 11% / 16% | Najwyższy CSI `v2_real` jest przy 14–16% (0.20; przy dawnym progu 30% było 0.11). Licząc dniami: 65% wykrytych dni burzowych, 48% trafnych alarmów. |
+| Porywisty wiatr (2822) | 30% | 89% / 53% | 36% / 81% | Dobry kompromis; 40% dałoby `v2_real` CSI 0.56 zamiast 0.50, ale pogorszyłoby `v1`. |
+| Intensywny deszcz (1436) | 30% | 0% / — | 0,1% / — | Alert praktycznie nieosiągalny: najwyższe prawdopodobieństwo `v2_real` to 26%. Próg 6% wykrywałby 42% zdarzeń, lecz 6 na 7 alertów byłoby fałszywych. Problemem jest model, nie próg. |
+| Grad (37) | 30% | 0% / 0% | 0% / 0% | Żaden próg nie pomaga; zdarzeń jest za mało, by nauczyć model. |
+| Tornado (0) | 10% | — | — | Brak zdarzeń w danych; progu nie da się sprawdzić. |
+
+Próg żółty zmienia mapę i metryki; powiadomienia zaczynają się od poziomu pomarańczowego. Dla burzy pomarańczowy (40%) i czerwony (60%) są niższe niż dla innych zjawisk, bo `v2_real` rzadko daje burzy wyższe prawdopodobieństwo (godziny łącznie na 10 stacjach w ciągu roku):
+
+| Burza | `v2_real`: godziny / trafne | `v1`: godziny / trafne |
+|---|---:|---:|
+| od 40% (pomarańczowy) | 86 / 62% | 107 / 24% |
+| od 60% (czerwony) | 22 / 82% | 20 / 35% |
+| od 80% (dawny czerwony) | 3 / 67% | 2 / 0% |
+
+Progi dobrano pod `v2_real`. Przy domyślnym `v1` trafne jest tylko co czwarte powiadomienie o burzy.
 
 Moduł `etl/notifier.py` reaguje na alerty `+0h` o poziomie co najmniej `min_level` (domyślnie `ORANGE` i `RED`). Aby uniknąć wielokrotnego wysyłania tego samego komunikatu w kolejnych 15-minutowych cyklach, sprawdzana jest tabela `dw.Alert_NotificationLog` — ponowne powiadomienie dla tej samej trójki `(LocationID, CategoryID, AlertLevel)` jest blokowane przez `cooldown_minutes = 60` min.
 
@@ -392,8 +413,10 @@ Poza klasycznymi metrykami ML (`ROC-AUC`, `F1`, `Precision`, `Recall`, `Brier Sc
 $$\text{POD} = \frac{a}{a + c}, \qquad \text{FAR} = \frac{b}{a + b}, \qquad \text{CSI} = \frac{a}{a + b + c}, \qquad \text{BSS} = 1 - \frac{\text{BS}}{\text{BS}_{\text{clim}}}$$
 
 **Przykładowe wyniki ewaluacji z repozytorium:**
-- **Model `v1` (`ml_training/metrics.json`):** Macro ROC-AUC wynosi **0.873** (`+0h`), **0.799** (`+1h`), **0.709** (`+2h`) oraz **0.624** (`+3h`) — naturalny spadek trafności wraz z wydłużaniem horyzontu nowcastingu.
-- **Model `v2_real` (`ml_training/real_evaluation_report.md`, dane 2024, `+0h`):** ROC-AUC = **0.980** dla porywistego wiatru (`CSI=0.543`, `POD=0.813`, `BSS=0.539`), **0.969** dla burzy, **0.921** dla gradu oraz **0.866** dla intensywnego deszczu.
+- **Model `v1` (`ml_training/metrics.json`):** Macro ROC-AUC wynosi **0.871** (`+0h`), **0.798** (`+1h`), **0.722** (`+2h`) oraz **0.630** (`+3h`). Test jest syntetyczny; spadek z horyzontem wynika z założeń generatora.
+- **Model `v2_real` (`ml_training/real_evaluation_report.md`, dane 2024):** ROC-AUC = **0.978** dla porywistego wiatru (`CSI=0.527`, `POD=0.786`, `FAR=0.384`, `BSS=0.514`), **0.964** dla burzy (`CSI=0.162`, `POD=0.324`, `FAR=0.754`), **0.962** dla gradu (tylko 11 zdarzeń w teście) oraz **0.872** dla intensywnego deszczu.
+  - **Ograniczenie:** wysoki ROC-AUC nie oznacza trafnych alertów. Przy progu 16% model wykrywa 56 ze 173 burz (przy dawnym 30% było to 26), a przy progu 30% żadnego z 579 przypadków intensywnego deszczu i żadnego z 11 gradu. Uzasadnienie progów: sekcja 6.3.
+  - Archiwum Open-Meteo nie zawiera wyprzedzenia prognozy, więc dla `+1h..+3h` są to górne ograniczenia skuteczności.
 
 **Weryfikacja online (`etl/verify_online.py`):** po każdym cyklu ETL skanowane są realne pomiary z ostatnich 3 godzin w `dw.Fact_Pomiary_API`. Wykrycie zjawiska następuje według reguł:
 - *Intensywny deszcz:* opad IMGW 10-min `>= 5.0 mm` lub opad godzinowy `>= 15.0 mm`;
@@ -415,7 +438,7 @@ Warstwa prezentacji (`dashboard/index.html`) ma formę aplikacji typu Single Pag
    - selektor aktywnego modelu ML (`v1` / `v2_real`) przełączający model w locie,
    - przycisk `Odśwież dane` uruchamiający ręczny cykl ETL.
 2. **Interaktywna mapa Polski (Leaflet):**
-   - ciemna mapa podkładowa OpenStreetMap z 280 okrągłymi markerami (`L.circleMarker`), których kolor odpowiada poziomowi alertu, a promień rośnie wraz z prawdopodobieństwem;
+   - ciemna mapa podkładowa OpenStreetMap z 238 okrągłymi markerami (`L.circleMarker`), których kolor odpowiada poziomowi alertu, a promień rośnie wraz z prawdopodobieństwem;
    - tooltip po najechaniu oraz szczegółowy popup po kliknięciu (prawdopodobieństwa wszystkich 5 kategorii + skrót parametrów atmosferycznych i stacji IMGW);
    - nakładane warstwy: mapa ciepła prognozowanych opadów NWP (zmieniająca się wraz z wybranym horyzontem), radar RainViewer oraz markery potwierdzonych zjawisk historycznych 2024.
 3. **Panel filtrów i sterowania (prawa kolumna):**
@@ -495,18 +518,28 @@ Warstwa prezentacji (`dashboard/index.html`) ma formę aplikacji typu Single Pag
    python start.py            # pojedynczy cykl ETL + uruchomienie usług i mapy
    python start.py --loop     # dodatkowo cykliczny ETL w tle co 15 min (900 s)
    ```
-   Skrypt automatycznie wdroży bazę `Nowcasting` z 280 lokalizacjami, w razie potrzeby wytrenuje `model_v1.pkl`, uruchomi mikroserwis ML (`:8000`), wykona cykl ETL i otworzy mapę na `http://127.0.0.1:8050`.
+   Skrypt automatycznie wdroży bazę `Nowcasting` z 238 lokalizacjami, w razie potrzeby wytrenuje `model_v1.pkl`, uruchomi mikroserwis ML (`:8000`), wykona cykl ETL i otworzy mapę na `http://127.0.0.1:8050`.
 
 #### Sposób 2: Środowisko kontenerowe 24/7 (Docker Compose — bez lokalnego SQL Servera)
-1. Skopiuj przykładowy plik konfiguracyjny i dostosuj zmienne (hasło `SA_PASSWORD`, interwał ETL, opcjonalny Webhook/Telegram):
+1. Skopiuj przykładowy plik konfiguracyjny i dostosuj zmienne (hasło `SA_PASSWORD` — zmień przykładowe **przed** pierwszym uruchomieniem, interwał ETL, opcjonalny Webhook/Telegram):
    ```bash
    cp .env.example .env
    ```
-2. Zbuduj i uruchom wszystkie 5 kontenerów (`db`, `db_init`, `ml_service`, `etl_worker`, `dashboard`):
+2. Zbuduj i uruchom wszystkie 6 kontenerów (`db`, jednorazowe `db_init` i `model_init`, `ml_service`, `etl_worker`, `dashboard`):
    ```bash
    docker compose up -d --build
    ```
 3. Zweryfikuj stan gotowości pod adresem `http://127.0.0.1:8050/ready` oraz otwórz dashboard na `http://127.0.0.1:8050` (dokumentacja Swagger API ML: `http://127.0.0.1:8000/docs`).
+
+#### Aktualizacja istniejącej instalacji
+- `start.py`, `run_demo.ps1` i kontener `db_init` przy każdym starcie wdrażają brakujące migracje (w tym `14_data_source.sql`); dane nie są usuwane.
+- Dane zapisane przed migracją `14` dostają `DataSource='LIVE'`, bo nie da się już odróżnić dawnych cykli demo ani awaryjnych. Jeśli używano `--demo-storm` / `--synthetic`, zdarzenia dopisane z takich cykli do *ground truth* można przejrzeć i usunąć ręcznie:
+  ```sql
+  SELECT EventDate, COUNT(*) FROM dw.Fact_Zjawiska_Historyczne
+  WHERE SourceDatabase = 'LIVE_IMGW_OM' GROUP BY EventDate ORDER BY EventDate;
+  -- DELETE FROM dw.Fact_Zjawiska_Historyczne WHERE SourceDatabase = 'LIVE_IMGW_OM' AND EventDate = '<dzien demo>';
+  ```
+- Model `v1` wytrenowany wcześniej nadal działa; aby użyć poprawionego zbioru danych, uruchom `python ml_training/train_model.py`. Model `v2_real` wymaga ponownego `fetch_openmeteo_history.py` (czas UTC) i `train_real_model.py`, a zdarzenia historyczne ponownego `fetch_imgw_history.py --years 2024 --load-dw` oraz `import_eswd.py --load-dw` (wcześniej zapisywane w UTC zamiast w czasie lokalnym; ponowny import je zastępuje).
 
 #### Opcjonalny trening modelu `v2_real` (rzeczywiste dane historyczne 2024)
 ```powershell
@@ -519,7 +552,7 @@ Po zakończeniu plik `ml_service/models/model_v2_real.pkl` pojawi się automatyc
 
 #### Konfiguracja (`config/` i `.env`)
 - `config/api_config.json` — adresy API Open-Meteo/IMGW, parametry 17 zmiennych godzinowych, ustawienia bazy LocalDB, adres ML Service oraz konfiguracja powiadomień.
-- `config/grid_config.json` — definicja siatki (280 punktów, `batch_size: 60`).
+- `config/grid_config.json` — definicja siatki (238 punktów, `batch_size: 60`).
 - `config/alert_thresholds.json` — progi alertów (`YELLOW`/`ORANGE`/`RED`) dla 5 kategorii.
 - Zmienne środowiskowe (`NOWCASTING_DB_*`, `NOWCASTING_ML_URL`, `NOWCASTING_MODEL_VERSION`, `NOWCASTING_ETL_INTERVAL`, `NOWCASTING_WEBHOOK_URL`, `NOWCASTING_TELEGRAM_BOT_TOKEN`, `NOWCASTING_TELEGRAM_CHAT_ID`) mają pierwszeństwo nad plikami JSON.
 
@@ -533,8 +566,9 @@ Po zakończeniu plik `ml_service/models/model_v2_real.pkl` pojawi się automatyc
   - przełączanie nazwy wersji modelu (`POST /model/switch`) weryfikowane jest wyrażeniem regularnym `^[A-Za-z0-9_.-]+$`, co uniemożliwia ataki typu *Path Traversal*;
   - baza danych wymusza poprawność danych ograniczeniami `CHECK` (zakres `0–100%`, dozwolone horyzonty `+0h..+3h`) i kluczami obcymi (`FK`).
 - **Zarządzanie poświadczeniami:** dane uwierzytelniające (hasło `SA_PASSWORD`, tokeny Telegram, adresy Webhook) przekazywane są przez zmienne środowiskowe / plik `.env` (wykluczony z Git w `.gitignore`) i nie są zapisywane w kodzie źródłowym ani w logach.
-- **Ochrona zasobów (Rate Limiting / współbieżność):** ręczne wywołanie pełnego cyklu ETL (`POST /api/refresh`) chronione jest blokadą wątkową (`threading.Lock`, odpowiedź `409 Conflict`) oraz 60-sekundowym okresem karencji (`429 Too Many Requests`).
+- **Ochrona zasobów (Rate Limiting / współbieżność):** ręczne wywołanie pełnego cyklu ETL (`POST /api/refresh`) chronione jest blokadą cyklu w bazie (`sp_getapplock`, odpowiedź `409 Conflict`) oraz 60-sekundowym okresem karencji (`429 Too Many Requests`).
 - **Bezpieczeństwo połączeń i zalecenia produkcyjne:**
+  - dashboard nie ma logowania; żądania `POST` z obcych stron WWW są odrzucane (`403`), a zmienna `NOWCASTING_DASHBOARD_BIND=127.0.0.1` ogranicza mapę do jednego komputera;
   - połączenia ODBC w trybie SQL Authentication używają szyfrowania (`Encrypt=yes`);
   - w wdrożeniu produkcyjnym należy udostępniać wyłącznie dashboard za serwerem reverse proxy z **HTTPS (TLS)**, odizolować porty `1433` (SQL Server) i `8000` (ML API) w wewnętrznej sieci Docker oraz zmienić domyślne hasło z `.env.example`.
 - **Higiena i audyt danych:** przejściowe dane w schemacie `dsa` są automatycznie usuwane po 24 godzinach (`dsa.sp_CleanupDSA`), a każde uruchomienie potoku ETL (oraz ewentualne wyjątki) jest rejestrowane w `dw.ETL_AuditLog`.
@@ -546,7 +580,7 @@ Po zakończeniu plik `ml_service/models/model_v2_real.pkl` pojawi się automatyc
 Repozytorium zawiera zautomatyzowany zestaw testów jednostkowych, bazodanowych, API, metryk ML oraz end-to-end w katalogach `tests/` i `ml_service/tests/`, uruchamiany poleceniem:
 
 ```powershell
-python -m pytest -v
+python -m pytest -v -rs   # -rs pokazuje testy pominiete z powodu braku bazy lub modelu
 ```
 
 | ID | Plik testowy | Scenariusz | Oczekiwany rezultat |
@@ -561,8 +595,10 @@ python -m pytest -v
 | **T-08** | `tests/test_ml_metrics.py` | Bramka jakości i wydajności artefaktu modelu | Artefakt zawiera 19 cech, 5 kategorii, 4 horyzonty; Macro ROC-AUC `>= 0.80` (`+0h`) i `>= 0.75` (`+1h`); czas inferencji 1000×5 `<= 5000 ms`. |
 | **T-09** | `tests/test_database.py` | Integralność struktury bazy i danych słownikowych | Istnieją wszystkie tabele `dw`, widoki `vw_CurrentPredictions` i `vw_ModelAccuracy`, 5 kategorii oraz `>= 200` aktywnych lokalizacji. |
 | **T-10** | `tests/test_database.py` | Egzekwowanie `FK`, `CHECK` oraz funkcji `dw.fn_AlertLevel` | Niepoprawny `LocationID`, `Probability_Pct > 100` lub horyzont `+9h` zgłaszają błąd SQL; `fn_AlertLevel` zwraca poprawne poziomy alertu. |
-| **T-11** | `tests/test_dashboard_api.py` | Test dostępności endpointów warstwy prezentacji (`/health`, `/ready`) | `/health` zwraca `200 ok`; `/ready` raportuje stan bazy i liczbę aktywnych lokalizacji. |
+| **T-11** | `tests/test_dashboard_api.py` | Test dostępności endpointów warstwy prezentacji (`/health`, `/ready`) | `/health` zwraca `200 ok`; `/ready` zwraca `200` tylko przy działającej bazie, załadowanym modelu i świeżych predykcjach z danych rzeczywistych, a w przeciwnym razie `503` z listą przyczyn. |
 | **T-12** | `tests/test_end_to_end.py` | Pełny cykl ETL End-to-End w trybie `--demo-storm` | Wszystkie wygenerowane predykcje (`N × 5 × 4`) trafiają do `dw.Fact_Predykcje_Modelu`, są widoczne w `dw.vw_CurrentPredictions` i generują aktywne alerty `+0h`. |
+| **T-13** | `tests/test_etl_cycle.py` | Cache prognozy, awaria API, demo a następnie realny cykl, przerwana inferencja, blokada cyklu, ostrzeżenia IMGW | Brak zmyślonych i zdublowanych danych; dane demo nie trafiają do *ground truth* ani powiadomień. |
+| **T-14** | `tests/test_real_model.py` | Zgodność cech treningu `v2_real` z ETL i serwisem ML, czas UTC | Te same dane dają te same 19 cech w treningu i w produkcji. |
 
 ---
 
@@ -581,7 +617,8 @@ Osoba odpowiedzialna za utrzymanie systemu realizuje następujące czynności op
 |---|---|---|
 | **0.1.0** | 2026 | Projekt koncepcyjny hurtowni danych (DSA + schemat gwiazdy DW), skrypty bazowe SQL `01..10`, siatka 50 miast, bazowy model ML `v1` (`+0h`, `+1h`). |
 | **0.5.0** | 2026 | Rozszerzenie horyzontów do `+0h..+3h` (migracja `11`), zagęszczenie siatki Polski do 280 punktów, fuzja danych z ~787 stacjami IMGW i parametrami `500/850 hPa` (migracja `12`), interaktywny dashboard Leaflet z SHAP i warstwą opadów NWP. |
-| **1.0.0** | 08.12.2026 | Pełna wersja systemu: weryfikacja online i powiadomienia z histerezą (migracja `13`), potok treningowy `v2_real` na danych IMGW + Open-Meteo 2024, przełączanie modeli w locie, środowisko Docker Compose (5 serwisów), launcher `start.py` oraz kompletny zestaw testów `pytest`. |
+| **1.0.0** | 08.12.2026 | Pełna wersja systemu: weryfikacja online i powiadomienia z histerezą (migracja `13`), potok treningowy `v2_real` na danych IMGW + Open-Meteo 2024, przełączanie modeli w locie, środowisko Docker Compose, launcher `start.py` oraz kompletny zestaw testów `pytest`. |
+| **1.1.0** | 25.12.2026 | Audyt i poprawki: koniec losowych danych przy awarii API (cache prognozy), oznaczanie danych demo (migracja `14`), blokada równoległych cykli, czas lokalny niezależny od strefy kontenera, `/ready` zależne od modelu, automatyczny trening w Dockerze, `v2_real` na osi UTC, CI. Progi burzy 30/60/80% → 16/40/60%. |
 
 ### 12.3. Planowane rozszerzenia
 - Zasilenie zbioru treningowego potwierdzonymi raportami **ESWD** (szczególnie dla rzadkich zjawisk typu grad i tornado) oraz wdrożenie automatycznego harmonogramu okresowego retreningu modelu.

@@ -44,6 +44,7 @@
     <Compile Include="ml_service\tests\test_features.py" />
     <Compile Include="ml_service\tests\test_inference.py" />
     <Compile Include="ml_training\data_preparation.py" />
+    <Compile Include="ml_training\ensure_model.py" />
     <Compile Include="ml_training\evaluate_model.py" />
     <Compile Include="ml_training\fetch_imgw_history.py" />
     <Compile Include="ml_training\fetch_openmeteo_history.py" />
@@ -61,6 +62,8 @@
   </ItemGroup>
   <ItemGroup>
     <Folder Include="config\" />
+    <Folder Include=".github\" />
+    <Folder Include=".github\workflows\" />
     <Folder Include="dashboard\" />
     <Folder Include="dashboard\data\" />
     <Folder Include="database\" />
@@ -78,6 +81,7 @@
     <Content Include=".dockerignore" />
     <Content Include=".env.example" />
     <Content Include=".gitignore" />
+    <Content Include=".github\workflows\tests.yml" />
     <Content Include="docker-compose.yml" />
     <Content Include="pytest.ini" />
     <Content Include="README.md" />
@@ -100,10 +104,12 @@
     <Content Include="database\11_extend_horizons.sql" />
     <Content Include="database\12_extend_realtime_schema.sql" />
     <Content Include="database\13_create_notifications_and_verification.sql" />
+    <Content Include="database\14_data_source.sql" />
     <Content Include="database\deploy_database.ps1" />
     <Content Include="docker\Dockerfile.app" />
     <Content Include="docker\Dockerfile.ml" />
     <Content Include="docs\dokumentacja_techniczna.md" />
+    <Content Include="docs\DOKUMENTACJA_OPROGRAMOWANIA.md" />
     <Content Include="docs\erd.svg" />
     <Content Include="docs\OPIS_BAZY.md" />
     <Content Include="docs\README_PowerBI.md" />

@@ -1,43 +1,29 @@
 # Ewaluacja modelu v2_real (dane rzeczywiste IMGW + Open-Meteo 2024)
 
-Próbki razem: **87665**  |  Train (< 2024-08-01): **51104**  |  Test (>= 2024-08-01): **36561**
+Próbki razem: **87655** (10 stacji)  |  Trening (< 2024-08-01): **51104**  |  Test (>= 2024-08-01): **36551**
 
-## Horyzont +0h
+## Wyniki na zbiorze testowym (wspólne dla +0h..+3h)
 
-| Kategoria | Pos(train) | Pos(test) | ROC-AUC | F1@0.3 | CSI | POD | FAR | BSS | Brier |
+Model jest jeden dla wszystkich horyzontów: ETL podaje dla +h prognozę NWP na chwilę t0+h. Archiwum nie zawiera wyprzedzenia prognozy, więc dla +1h..+3h są to **górne ograniczenia** skuteczności.
+
+CSI / POD / FAR liczone przy obecnych progach żółtego alertu z `config/alert_thresholds.json`. „—” = metryka nieokreślona (brak zdarzeń albo brak alertów).
+
+| Kategoria | Zdarzenia (trening) | Zdarzenia (test) | ROC-AUC | F1@0.3 | CSI | POD | FAR | BSS | Brier |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| heavy_rain | 857 | 579 | 0.866 | 0.000 | 0.0 | 0.0 | 0.0 | 0.044 | 0.0149 |
-| hail | 26 | 11 | 0.921 | 0.000 | 0.0 | 0.0 | 0.0 | -0.0 | 0.0003 |
-| thunderstorm | 624 | 173 | 0.969 | 0.220 | 0.124 | 0.15 | 0.587 | 0.133 | 0.0041 |
-| hurricane_wind | 1768 | 1055 | 0.980 | 0.704 | 0.543 | 0.813 | 0.38 | 0.539 | 0.0129 |
-| tornado | 0 | 0 | 0.500 | 0.000 | 0.0 | 0.0 | 0.0 | 1.0 | 0.0000 |
+| heavy_rain | 857 | 579 | 0.8719 | 0.0 | 0.0 | 0.0 | — | 0.053 | 0.0148 |
+| hail | 26 | 11 | 0.9624 | 0.0 | 0.0 | 0.0 | — | 0.018 | 0.0003 |
+| thunderstorm | 624 | 173 | 0.9643 | 0.2072 | 0.162 | 0.324 | 0.754 | 0.123 | 0.0041 |
+| hurricane_wind | 1768 | 1054 | 0.9783 | 0.6906 | 0.527 | 0.786 | 0.384 | 0.514 | 0.0136 |
+| tornado | 0 | 0 | — | — | — | — | — | — | — |
 
-## Horyzont +1h
+## Próg żółtego alertu: obecny i proponowany
 
-| Kategoria | Pos(train) | Pos(test) | ROC-AUC | F1@0.3 | CSI | POD | FAR | BSS | Brier |
+Próg o najwyższym CSI na walidacji (2024-06-01 – 2024-08-01, model uczony tylko na danych wcześniejszych), oceniony na teście. Bez propozycji, gdy w walidacji jest mniej niż 20 zdarzeń. Progi w konfiguracji są wspólne dla v1 i v2_real, dlatego skrypt ich nie zmienia.
+
+| Kategoria | Zdarzenia (walidacja) | Próg obecny | Wykryte | Fałszywe alarmy | CSI | Próg proponowany | Wykryte | Fałszywe alarmy | CSI |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| heavy_rain | 857 | 579 | 0.857 | 0.000 | 0.0 | 0.0 | 0.0 | 0.04 | 0.0150 |
-| hail | 26 | 11 | 0.926 | 0.000 | 0.0 | 0.0 | 0.0 | 0.004 | 0.0003 |
-| thunderstorm | 624 | 173 | 0.968 | 0.188 | 0.103 | 0.121 | 0.588 | 0.124 | 0.0041 |
-| hurricane_wind | 1768 | 1055 | 0.980 | 0.686 | 0.523 | 0.79 | 0.393 | 0.514 | 0.0136 |
-| tornado | 0 | 0 | 0.500 | 0.000 | 0.0 | 0.0 | 0.0 | 1.0 | 0.0000 |
-
-## Horyzont +2h
-
-| Kategoria | Pos(train) | Pos(test) | ROC-AUC | F1@0.3 | CSI | POD | FAR | BSS | Brier |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| heavy_rain | 857 | 579 | 0.845 | 0.000 | 0.0 | 0.0 | 0.0 | 0.035 | 0.0150 |
-| hail | 26 | 11 | 0.937 | 0.000 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0003 |
-| thunderstorm | 624 | 173 | 0.963 | 0.137 | 0.073 | 0.081 | 0.562 | 0.109 | 0.0042 |
-| hurricane_wind | 1768 | 1055 | 0.978 | 0.663 | 0.496 | 0.778 | 0.422 | 0.477 | 0.0146 |
-| tornado | 0 | 0 | 0.500 | 0.000 | 0.0 | 0.0 | 0.0 | 1.0 | 0.0000 |
-
-## Horyzont +3h
-
-| Kategoria | Pos(train) | Pos(test) | ROC-AUC | F1@0.3 | CSI | POD | FAR | BSS | Brier |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| heavy_rain | 857 | 579 | 0.834 | 0.000 | 0.0 | 0.0 | 0.0 | 0.031 | 0.0151 |
-| hail | 26 | 11 | 0.913 | 0.000 | 0.0 | 0.0 | 0.0 | -0.0 | 0.0003 |
-| thunderstorm | 624 | 173 | 0.967 | 0.090 | 0.047 | 0.052 | 0.654 | 0.104 | 0.0042 |
-| hurricane_wind | 1768 | 1055 | 0.973 | 0.653 | 0.484 | 0.77 | 0.433 | 0.456 | 0.0152 |
-| tornado | 0 | 0 | 0.500 | 0.000 | 0.0 | 0.0 | 0.0 | 1.0 | 0.0000 |
+| heavy_rain | 271 | 30% | 0/579 | 0 | 0.0 | 6% | 232/579 | 1680 | 0.103 |
+| hail | 3 | 30% | 0/11 | 0 | 0.0 | — | — | — | — |
+| thunderstorm | 383 | 16% | 56/173 | 172 | 0.162 | 16% | 56/173 | 172 | 0.162 |
+| hurricane_wind | 186 | 30% | 828/1054 | 516 | 0.527 | 33% | 804/1054 | 443 | 0.537 |
+| tornado | 0 | 10% | 0/0 | 0 | — | — | — | — | — |

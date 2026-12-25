@@ -3,7 +3,7 @@ deploy_database.py
 ==================
 Cross-platformowy (Linux / Docker / Windows) idempotentny deployer bazy Nowcasting.
 Czeka na dostepnosc SQL Server, tworzy baze jesli brak, wykonuje kolejno skrypty
-01..13 (dzielac po liniach `GO`) i zasila 280 lokalizacji przez seed_dense_grid.
+01..14 (dzielac po liniach `GO`) i zasila gesta siatke lokalizacji przez seed_dense_grid.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ SCRIPTS = [
     "04_create_dw_facts.sql",
     "05_create_indexes.sql",
     "10_create_audit_tables.sql",
+    "14_data_source.sql",
     "06_create_views.sql",
     "07_create_procedures.sql",
     "08_seed_dimensions.sql",

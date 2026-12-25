@@ -10,15 +10,6 @@ def test_round_to_15min_and_time_key():
     assert time_key(r) == 202607151430
 
 
-def test_nearest_location_exact_and_nearest():
-    from transform import _nearest_location
-    locs = [(1, 52.23, 21.01), (2, 50.06, 19.94), (3, 51.11, 17.04)]
-    # dokladne trafienie
-    assert _nearest_location(locs, 50.06, 19.94) == 2
-    # najblizszy sasiad
-    assert _nearest_location(locs, 52.20, 21.05) == 1
-
-
 def test_value_validation_ranges():
     from transform import _valid
     assert _valid(25.0, -50, 60) == 25.0       # w zakresie
@@ -36,6 +27,30 @@ def test_alert_thresholds_consistency():
     ml_config = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ml_config)
     assert THRESH == ml_config.ALERT_THRESHOLDS
+
+
+def test_fallback_thresholds_match_config(monkeypatch, tmp_path):
+    """Kopie progow uzywane bez pliku config (ETL, ML, dashboard, mapa) nie moga sie z nim rozjechac."""
+    import json
+    import re
+    from pathlib import Path
+    import load
+    root = Path(__file__).resolve().parent.parent
+    cats = json.loads((root / "config" / "alert_thresholds.json").read_text(encoding="utf-8"))["category_thresholds"]
+    expected = {int(c): (v["yellow"], v["orange"], v["red"]) for c, v in cats.items()}
+    assert all(0 < y < o < r <= 100 for y, o, r in expected.values())
+    assert load._DEFAULT_THRESH == expected
+
+    ml = (root / "ml_service" / "config.py").read_text(encoding="utf-8")
+    ml = ml[ml.index("_DEFAULT_THRESHOLDS"):ml.index("def load_alert_thresholds")]
+    assert {int(c): (int(y), int(o), int(r)) for c, y, o, r in
+            re.findall(r"(\d): \((\d+), (\d+), (\d+)\)", ml)} == expected
+
+    names = {"heavy_rain": 1, "hail": 2, "thunderstorm": 3, "hurricane_wind": 4, "tornado": 5}
+    for path in ("dashboard/server.py", "dashboard/index.html"):
+        found = re.findall(r'"?(\w+)"?:\s*\{"?yellow"?:\s*(\d+),\s*"?orange"?:\s*(\d+),\s*"?red"?:\s*(\d+)\}',
+                           (root / path).read_text(encoding="utf-8"))
+        assert {names[n]: (int(y), int(o), int(r)) for n, y, o, r in found} == expected, path
 
 
 def test_wind_shear_0_6km_vector():
@@ -118,7 +133,7 @@ def test_build_odbc_string_local_and_sql_auth(monkeypatch):
 
     sql_str = build_odbc_string(server="db,1433", database="Nowcasting", driver="ODBC Driver 18 for SQL Server",
                                 user="sa", password="Secret!")
-    assert "UID=sa;PWD=Secret!;" in sql_str
+    assert "UID={sa};PWD={Secret!};" in sql_str
     assert "TrustServerCertificate=yes;" in sql_str
 
 

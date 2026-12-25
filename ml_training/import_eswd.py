@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -86,7 +86,7 @@ def parse_eswd_csv(csv_path: Path) -> pd.DataFrame:
 
 def load_into_dw(df: pd.DataFrame) -> int:
     sys.path.insert(0, str(ROOT / "etl"))
-    from db import get_engine, ensure_time_key  # noqa: E402
+    from db import get_engine, ensure_time_key, to_local  # noqa: E402
 
     eng = get_engine()
     loaded = 0
@@ -95,18 +95,28 @@ def load_into_dw(df: pd.DataFrame) -> int:
             "SELECT LocationID, Latitude, Longitude FROM dw.Dim_Lokalizacja WHERE IsActive=1"
         )).fetchall()]
         for _, row in df.iterrows():
-            dt = datetime.fromisoformat(row["event_time"])
+            # ESWD podaje czas w UTC, a czas w hurtowni to lokalny Europe/Warsaw
+            dt = to_local(datetime.fromisoformat(row["event_time"]).replace(tzinfo=timezone.utc))
             loc_id = min(locs, key=lambda l: (l[1] - row["latitude"]) ** 2 + (l[2] - row["longitude"]) ** 2)[0]
             tk = ensure_time_key(conn, dt)
+            params = {
+                "loc": loc_id, "cat": int(row["category_id"]), "tk": tk,
+                "ed": dt.date(), "et": dt.time().replace(microsecond=0),
+                "rid": row["source_id"], "desc": row["info"],
+            }
+            # Ponowny import zastepuje zdarzenie o tym samym numerze raportu (takze zapisane dawniej
+            # w UTC); bez numeru porownujemy miejsce, kategorie i czas
+            same = ("SourceReportID = :rid" if row["source_id"]
+                    else "LocationID = :loc AND EventDate = :ed AND EventTime = :et")
+            conn.execute(text(f"""
+                DELETE FROM dw.Fact_Zjawiska_Historyczne
+                WHERE SourceDatabase = 'ESWD' AND CategoryID = :cat AND {same}
+            """), params)
             conn.execute(text("""
                 INSERT INTO dw.Fact_Zjawiska_Historyczne
                     (LocationID, CategoryID, TimeKey, EventDate, EventTime, SourceDatabase, SourceReportID, Description)
                 VALUES (:loc, :cat, :tk, :ed, :et, 'ESWD', :rid, :desc)
-            """), {
-                "loc": loc_id, "cat": int(row["category_id"]), "tk": tk,
-                "ed": dt.date(), "et": dt.time().replace(microsecond=0),
-                "rid": row["source_id"], "desc": row["info"],
-            })
+            """), params)
             loaded += 1
     return loaded
 

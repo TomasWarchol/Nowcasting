@@ -18,6 +18,28 @@ from config import DEFAULT_MODEL, alert_level
 from feature_engineering import build_feature_vector, FEATURE_NAMES
 
 
+class UnknownHorizonError(ValueError):
+    """Horyzont spoza listy horyzontow modelu (blad klienta -> 422)."""
+
+
+def _validate(artifact) -> None:
+    """Sprawdza artefakt PRZED podmiana dzialajacego modelu."""
+    if not isinstance(artifact, dict):
+        raise ValueError("Plik nie zawiera artefaktu modelu")
+    missing = {"version", "feature_names", "categories", "horizons", "models"} - artifact.keys()
+    if missing:
+        raise ValueError(f"Artefakt modelu bez pol: {sorted(missing)}")
+    if artifact["feature_names"] != FEATURE_NAMES:
+        raise ValueError("Niezgodnosc listy cech modelu z feature_engineering.FEATURE_NAMES")
+    probe = np.array([build_feature_vector({"month": 1, "hour": 0})], dtype=float)
+    for h in artifact["horizons"]:
+        clfs = artifact["models"].get(h) or []
+        if len(clfs) != len(artifact["categories"]):
+            raise ValueError(f"Niekompletny zestaw klasyfikatorow dla horyzontu {h}")
+        for clf in clfs:
+            clf.predict_proba(probe)   # wykrywa tez niezgodnosc wersji bibliotek
+
+
 class NowcastingModel:
     def __init__(self):
         self.artifact = None
@@ -34,8 +56,7 @@ class NowcastingModel:
     def load(self, path: Path | str = DEFAULT_MODEL):
         path = Path(path)
         artifact = joblib.load(path)
-        if artifact.get("feature_names") != FEATURE_NAMES:
-            raise ValueError("Niezgodnosc listy cech modelu z feature_engineering.FEATURE_NAMES")
+        _validate(artifact)
         self.artifact = artifact
         self.path = path
         return self
@@ -57,26 +78,27 @@ class NowcastingModel:
         if not self.loaded:
             raise RuntimeError("Model nie zaladowany")
 
+        art = self.artifact   # migawka: /model/switch moze podmienic model w trakcie
         X = np.array([build_feature_vector(v) for v in vectors], dtype=float)
-        categories = self.artifact["categories"]   # {id: name}
+        categories = art["categories"]   # {id: name}
         cat_ids = sorted(categories)
-        known_horizons = set(self.artifact["horizons"])
+        known_horizons = set(art["horizons"])
 
         # Grupowanie indeksow wektorow po docelowym horyzoncie (None = wszystkie horyzonty)
         groups: dict[str | None, list[int]] = {}
         for idx, v in enumerate(vectors):
             fp = v.get("forecast_period")
             if fp is not None and fp not in known_horizons:
-                raise ValueError(f"Nieznany forecast_period: {fp}")
+                raise UnknownHorizonError(f"Nieznany forecast_period: {fp}")
             groups.setdefault(fp, []).append(idx)
 
         results = []
         for fp, idxs in groups.items():
-            target_horizons = self.artifact["horizons"] if fp is None else [fp]
+            target_horizons = art["horizons"] if fp is None else [fp]
             X_sub = X[idxs]
             for h in target_horizons:
                 probas = []
-                for clf in self.artifact["models"][h]:
+                for clf in art["models"][h]:
                     pr = clf.predict_proba(X_sub)
                     probas.append(pr[:, 1] if pr.shape[1] > 1 else np.zeros(len(X_sub), dtype=float))
                 for pos, orig_idx in enumerate(idxs):
@@ -92,39 +114,39 @@ class NowcastingModel:
                         })
                     results.append({
                         "location_id": v["location_id"],
+                        "vector_id": v.get("vector_id"),
                         "forecast_period": h,
                         "categories": cats,
                     })
         return results
 
     @staticmethod
-    def _base_booster(clf):
-        """Wyciaga bazowy Booster XGBoost ze skalibrowanego klasyfikatora (lub None dla DummyClassifier)."""
-        ccs = getattr(clf, "calibrated_classifiers_", None)
-        if not ccs:
-            return None
-        cc = ccs[0]
-        est = getattr(cc, "estimator", None) or getattr(cc, "base_estimator", None)
-        return est.get_booster() if hasattr(est, "get_booster") else None
+    def _base_boosters(clf) -> list:
+        """Boostery XGBoost wszystkich foldow kalibracji (pusta lista dla DummyClassifier)."""
+        ests = [cc.estimator for cc in getattr(clf, "calibrated_classifiers_", None) or []]
+        return [e.get_booster() for e in ests if hasattr(e, "get_booster")]
 
     def explain(self, vectors: list[dict], horizon: str = "+0h", top_k: int = 6) -> list[dict]:
         """Wyjasnialnosc SHAP (natywne pred_contribs XGBoost): wklad cech w predykcje.
-        Dodatni wklad zwieksza szanse zjawiska, ujemny zmniejsza."""
+        Dodatni wklad zwieksza szanse zjawiska, ujemny zmniejsza.
+        Predykcja jest srednia z foldow kalibracji, wiec wklady tez usredniamy po foldach
+        (skala log-odds przed kalibracja, nie punkty procentowe)."""
         if not self.loaded:
             raise RuntimeError("Model nie zaladowany")
         if horizon not in self.artifact["models"]:
-            horizon = "+0h"
+            raise UnknownHorizonError(f"Nieznany horyzont: {horizon}")
         feats = self.artifact["feature_names"]
-        X = np.array([build_feature_vector(v) for v in vectors], dtype=float)
+        X = np.array([build_feature_vector({**v, "forecast_period": v.get("forecast_period") or horizon})
+                      for v in vectors], dtype=float)
         dmat = xgb.DMatrix(X, feature_names=feats)
         categories = self.artifact["categories"]
         cat_ids = sorted(categories)
 
         contribs = []
         for clf in self.artifact["models"][horizon]:
-            booster = self._base_booster(clf)
-            if booster is not None:
-                contribs.append(booster.predict(dmat, pred_contribs=True))
+            boosters = self._base_boosters(clf)
+            if boosters:
+                contribs.append(np.mean([b.predict(dmat, pred_contribs=True) for b in boosters], axis=0))
             else:
                 contribs.append(np.zeros((len(vectors), len(feats) + 1), dtype=float))
         results = []
@@ -141,7 +163,7 @@ class NowcastingModel:
                         {"feature": n, "value": round(float(X[i][feats.index(n)]), 2),
                          "shap": round(float(s), 3)} for n, s in pairs],
                 })
-            results.append({"location_id": v["location_id"], "horizon": horizon, "categories": cats})
+            results.append({"location_id": v["location_id"], "vector_id": v.get("vector_id"), "horizon": horizon, "categories": cats})
         return results
 
 
