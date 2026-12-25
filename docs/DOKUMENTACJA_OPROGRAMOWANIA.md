@@ -376,8 +376,21 @@ Jedynym źródłem prawdy dla progów alertów jest plik `config/alert_threshold
 
 | Kategoria | `GREEN` (brak) | `YELLOW` (niskie) | `ORANGE` (wysokie) | `RED` (bardzo wysokie) |
 |---|---|---|---|---|
-| Intensywny deszcz, Grad, Burza, Porywisty wiatr | `< 30%` | `30% – 59.9%` | `60% – 79.9%` | `>= 80%` |
+| Burza | `< 16%` | `16% – 59.9%` | `60% – 79.9%` | `>= 80%` |
+| Intensywny deszcz, Grad, Porywisty wiatr | `< 30%` | `30% – 59.9%` | `60% – 79.9%` | `>= 80%` |
 | Tornado / Trąba powietrzna | `< 10%` | `10% – 29.9%` | `30% – 49.9%` | `>= 50%` |
+
+**Skąd te progi.** Oba modele porównano z pomiarami 10 stacji IMGW z całego 2024 r. (87 655 godzin; `v2_real` w walidacji krzyżowej tygodniami, `v1` wprost). Próg jest wspólny dla obu modeli. „Wykryte” i „trafne” dotyczą dokładnej godziny i stacji, więc są surowsze niż ocena „czy tego dnia grzmiało”.
+
+| Zjawisko (zdarzenia) | Próg żółty | `v2_real`: wykryte / trafne alerty | `v1`: wykryte / trafne alerty | Wniosek |
+|---|---:|---:|---:|---|
+| Burza (797) | 16% | 35% / 32% | 11% / 16% | Najwyższy CSI `v2_real` jest przy 14–16% (0.20; przy dawnym progu 30% było 0.11). Licząc dniami: 65% wykrytych dni burzowych, 48% trafnych alarmów. |
+| Porywisty wiatr (2822) | 30% | 89% / 53% | 36% / 81% | Dobry kompromis; 40% dałoby `v2_real` CSI 0.56 zamiast 0.50, ale pogorszyłoby `v1`. |
+| Intensywny deszcz (1436) | 30% | 0% / — | 0,1% / — | Alert praktycznie nieosiągalny: najwyższe prawdopodobieństwo `v2_real` to 26%. Próg 6% wykrywałby 42% zdarzeń, lecz 6 na 7 alertów byłoby fałszywych. Problemem jest model, nie próg. |
+| Grad (37) | 30% | 0% / 0% | 0% / 0% | Żaden próg nie pomaga; zdarzeń jest za mało, by nauczyć model. |
+| Tornado (0) | 10% | — | — | Brak zdarzeń w danych; progu nie da się sprawdzić. |
+
+Próg żółty zmienia mapę i metryki, ale nie powiadomienia, które zaczynają się od poziomu pomarańczowego. Dla burzy 60% `v2_real` przekracza bardzo rzadko: 22 godziny w roku na 10 stacjach, 2% zdarzeń.
 
 Moduł `etl/notifier.py` reaguje na alerty `+0h` o poziomie co najmniej `min_level` (domyślnie `ORANGE` i `RED`). Aby uniknąć wielokrotnego wysyłania tego samego komunikatu w kolejnych 15-minutowych cyklach, sprawdzana jest tabela `dw.Alert_NotificationLog` — ponowne powiadomienie dla tej samej trójki `(LocationID, CategoryID, AlertLevel)` jest blokowane przez `cooldown_minutes = 60` min.
 
@@ -393,8 +406,8 @@ $$\text{POD} = \frac{a}{a + c}, \qquad \text{FAR} = \frac{b}{a + b}, \qquad \tex
 
 **Przykładowe wyniki ewaluacji z repozytorium:**
 - **Model `v1` (`ml_training/metrics.json`):** Macro ROC-AUC wynosi **0.871** (`+0h`), **0.798** (`+1h`), **0.722** (`+2h`) oraz **0.630** (`+3h`). Test jest syntetyczny; spadek z horyzontem wynika z założeń generatora.
-- **Model `v2_real` (`ml_training/real_evaluation_report.md`, dane 2024):** ROC-AUC = **0.978** dla porywistego wiatru (`CSI=0.527`, `POD=0.786`, `FAR=0.384`, `BSS=0.514`), **0.964** dla burzy, **0.962** dla gradu (tylko 11 zdarzeń w teście) oraz **0.872** dla intensywnego deszczu.
-  - **Ograniczenie:** wysoki ROC-AUC nie oznacza trafnych alertów. Przy obecnym progu 30% model wykrywa 26 ze 173 burz, a żadnego z 579 przypadków intensywnego deszczu i żadnego z 11 gradu. Propozycję niższych progów wraz z kosztem w fałszywych alarmach zawiera raport; konfiguracja nie została zmieniona.
+- **Model `v2_real` (`ml_training/real_evaluation_report.md`, dane 2024):** ROC-AUC = **0.978** dla porywistego wiatru (`CSI=0.527`, `POD=0.786`, `FAR=0.384`, `BSS=0.514`), **0.964** dla burzy (`CSI=0.162`, `POD=0.324`, `FAR=0.754`), **0.962** dla gradu (tylko 11 zdarzeń w teście) oraz **0.872** dla intensywnego deszczu.
+  - **Ograniczenie:** wysoki ROC-AUC nie oznacza trafnych alertów. Przy progu 16% model wykrywa 56 ze 173 burz (przy dawnym 30% było to 26), a przy progu 30% żadnego z 579 przypadków intensywnego deszczu i żadnego z 11 gradu. Uzasadnienie progów: sekcja 6.3.
   - Archiwum Open-Meteo nie zawiera wyprzedzenia prognozy, więc dla `+1h..+3h` są to górne ograniczenia skuteczności.
 
 **Weryfikacja online (`etl/verify_online.py`):** po każdym cyklu ETL skanowane są realne pomiary z ostatnich 3 godzin w `dw.Fact_Pomiary_API`. Wykrycie zjawiska następuje według reguł:
@@ -597,7 +610,7 @@ Osoba odpowiedzialna za utrzymanie systemu realizuje następujące czynności op
 | **0.1.0** | 2026 | Projekt koncepcyjny hurtowni danych (DSA + schemat gwiazdy DW), skrypty bazowe SQL `01..10`, siatka 50 miast, bazowy model ML `v1` (`+0h`, `+1h`). |
 | **0.5.0** | 2026 | Rozszerzenie horyzontów do `+0h..+3h` (migracja `11`), zagęszczenie siatki Polski do 280 punktów, fuzja danych z ~787 stacjami IMGW i parametrami `500/850 hPa` (migracja `12`), interaktywny dashboard Leaflet z SHAP i warstwą opadów NWP. |
 | **1.0.0** | 08.12.2026 | Pełna wersja systemu: weryfikacja online i powiadomienia z histerezą (migracja `13`), potok treningowy `v2_real` na danych IMGW + Open-Meteo 2024, przełączanie modeli w locie, środowisko Docker Compose, launcher `start.py` oraz kompletny zestaw testów `pytest`. |
-| **1.1.0** | 25.12.2026 | Audyt i poprawki: koniec losowych danych przy awarii API (cache prognozy), oznaczanie danych demo (migracja `14`), blokada równoległych cykli, czas lokalny niezależny od strefy kontenera, `/ready` zależne od modelu, automatyczny trening w Dockerze, `v2_real` na osi UTC, CI. |
+| **1.1.0** | 25.12.2026 | Audyt i poprawki: koniec losowych danych przy awarii API (cache prognozy), oznaczanie danych demo (migracja `14`), blokada równoległych cykli, czas lokalny niezależny od strefy kontenera, `/ready` zależne od modelu, automatyczny trening w Dockerze, `v2_real` na osi UTC, CI. Próg żółty burzy 30% → 16%. |
 
 ### 12.3. Planowane rozszerzenia
 - Zasilenie zbioru treningowego potwierdzonymi raportami **ESWD** (szczególnie dla rzadkich zjawisk typu grad i tornado) oraz wdrożenie automatycznego harmonogramu okresowego retreningu modelu.

@@ -9,7 +9,7 @@
   "category_thresholds": {
     "1": { "name": "Intensywny deszcz",      "yellow": 30, "orange": 60, "red": 80 },
     "2": { "name": "Grad",                   "yellow": 30, "orange": 60, "red": 80 },
-    "3": { "name": "Burza",                  "yellow": 30, "orange": 60, "red": 80 },
+    "3": { "name": "Burza",                  "yellow": 16, "orange": 60, "red": 80 },
     "4": { "name": "Huragan/Porywisty wiatr","yellow": 30, "orange": 60, "red": 80 },
     "5": { "name": "Tornado",                "yellow": 10, "orange": 30, "red": 50 }
   }

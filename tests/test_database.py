@@ -37,6 +37,18 @@ def test_alert_level_function(engine):
     assert (burza_red, burza_yellow, tornado_orange, green) == ("RED", "YELLOW", "ORANGE", "GREEN")
 
 
+def test_database_thresholds_match_config(engine):
+    import json
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent / "config" / "alert_thresholds.json"
+    cats = json.loads(path.read_text(encoding="utf-8"))["category_thresholds"]
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT CategoryID, ThresholdYellow, ThresholdOrange, ThresholdRed "
+                                 "FROM dw.Dim_Kategorie_Zjawisk")).fetchall()
+    assert {r[0]: tuple(map(int, r[1:])) for r in rows} == {
+        int(c): (v["yellow"], v["orange"], v["red"]) for c, v in cats.items()}
+
+
 def test_fk_constraint_enforced(engine):
     """Wstawienie predykcji z nieistniejacym LocationID musi naruszyc FK."""
     with engine.connect() as conn:

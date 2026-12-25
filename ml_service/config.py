@@ -16,7 +16,7 @@ PORT = 8000
 _DEFAULT_THRESHOLDS: dict[int, tuple[int, int, int]] = {
     1: (30, 60, 80),   # Intensywny deszcz
     2: (30, 60, 80),   # Grad
-    3: (30, 60, 80),   # Burza
+    3: (16, 60, 80),   # Burza
     4: (30, 60, 80),   # Huragan/Porywisty wiatr
     5: (10, 30, 50),   # Tornado
 }

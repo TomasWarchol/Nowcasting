@@ -83,7 +83,7 @@ def _load_thresholds() -> dict[str, dict]:
     return {
         "heavy_rain": {"yellow": 30, "orange": 60, "red": 80},
         "hail": {"yellow": 30, "orange": 60, "red": 80},
-        "thunderstorm": {"yellow": 30, "orange": 60, "red": 80},
+        "thunderstorm": {"yellow": 16, "orange": 60, "red": 80},
         "hurricane_wind": {"yellow": 30, "orange": 60, "red": 80},
         "tornado": {"yellow": 10, "orange": 30, "red": 50},
     }

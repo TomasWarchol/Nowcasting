@@ -236,7 +236,7 @@ def main(val_date: str = "2024-06-01", split_date: str = "2024-08-01"):
         "„—” = metryka nieokreślona (brak zdarzeń albo brak alertów).", "",
         "| Kategoria | Zdarzenia (trening) | Zdarzenia (test) | ROC-AUC | F1@0.3 | CSI | POD | FAR | BSS | Brier |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|", *rows, "",
-        "## Propozycja progów żółtego alertu (niewdrożona)", "",
+        "## Próg żółtego alertu: obecny i proponowany", "",
         f"Próg o najwyższym CSI na walidacji ({val_date} – {split_date}, model uczony tylko na danych wcześniejszych), "
         f"oceniony na teście. Bez propozycji, gdy w walidacji jest mniej niż {MIN_EVENTS_FOR_THRESHOLD} zdarzeń. "
         "Progi w konfiguracji są wspólne dla v1 i v2_real, dlatego skrypt ich nie zmienia.", "",

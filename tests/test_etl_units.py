@@ -29,6 +29,30 @@ def test_alert_thresholds_consistency():
     assert THRESH == ml_config.ALERT_THRESHOLDS
 
 
+def test_fallback_thresholds_match_config(monkeypatch, tmp_path):
+    """Kopie progow uzywane bez pliku config (ETL, ML, dashboard, mapa) nie moga sie z nim rozjechac."""
+    import json
+    import re
+    from pathlib import Path
+    import load
+    root = Path(__file__).resolve().parent.parent
+    cats = json.loads((root / "config" / "alert_thresholds.json").read_text(encoding="utf-8"))["category_thresholds"]
+    expected = {int(c): (v["yellow"], v["orange"], v["red"]) for c, v in cats.items()}
+    assert all(0 < y < o < r <= 100 for y, o, r in expected.values())
+    assert load._DEFAULT_THRESH == expected
+
+    ml = (root / "ml_service" / "config.py").read_text(encoding="utf-8")
+    ml = ml[ml.index("_DEFAULT_THRESHOLDS"):ml.index("def load_alert_thresholds")]
+    assert {int(c): (int(y), int(o), int(r)) for c, y, o, r in
+            re.findall(r"(\d): \((\d+), (\d+), (\d+)\)", ml)} == expected
+
+    names = {"heavy_rain": 1, "hail": 2, "thunderstorm": 3, "hurricane_wind": 4, "tornado": 5}
+    for path in ("dashboard/server.py", "dashboard/index.html"):
+        found = re.findall(r'"?(\w+)"?:\s*\{"?yellow"?:\s*(\d+),\s*"?orange"?:\s*(\d+),\s*"?red"?:\s*(\d+)\}',
+                           (root / path).read_text(encoding="utf-8"))
+        assert {names[n]: (int(y), int(o), int(r)) for n, y, o, r in found} == expected, path
+
+
 def test_wind_shear_0_6km_vector():
     from transform import _calc_wind_shear_0_6km_ms
     # Wiatr z poludnia 10 m/s (36 km/h) vs z zachodu 20 m/s (72 km/h) -> ortogonalne: sqrt(10^2 + 20^2) ~= 22.36 m/s

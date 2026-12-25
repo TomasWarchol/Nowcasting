@@ -37,7 +37,7 @@
       "recall": 0.234
     }
   },
-  "inference_ms_batch_5cat": 24.5,
+  "inference_ms_batch_5cat": 31.2,
   "per_label": {
     "+0h": {
       "heavy_rain": {
@@ -271,18 +271,18 @@
       "test_proposed": null
     },
     "thunderstorm": {
-      "current_yellow_pct": 30,
+      "current_yellow_pct": 16,
       "events_validation": 383,
       "proposed_yellow_pct": 16,
       "test_current": {
-        "POD": 0.15,
-        "FAR": 0.667,
-        "CSI": 0.116,
+        "POD": 0.324,
+        "FAR": 0.754,
+        "CSI": 0.162,
         "BSS": 0.123,
         "base_rate": 0.0047,
-        "hits": 26,
-        "false_alarms": 52,
-        "misses": 147
+        "hits": 56,
+        "false_alarms": 172,
+        "misses": 117
       },
       "test_proposed": {
         "POD": 0.324,

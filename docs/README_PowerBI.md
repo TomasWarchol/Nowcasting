@@ -22,21 +22,20 @@ warstwy w Power BI — korzysta z **tych samych widoków SQL**, które już istn
 | Tabela ostrzeżeń | Table | Region, Zjawisko, P(%), AlertLevel (sort po AlertLevel) |
 | Skuteczność modelu | Line/Matrix | `vw_ModelAccuracy` (Predicted vs Actual) |
 
-## 3. Skala kolorów (zgodna z dokumentacją, sekcja 8.2)
-| Zakres | Kolor | HEX |
-|--------|-------|-----|
-| 0–10% | zielony | `#2ECC40` |
-| 10–30% | żółty | `#FFDC00` |
-| 30–60% | pomarańczowy | `#FF851B` |
-| 60–80% | czerwony | `#FF4136` |
-| 80–100% | fioletowy | `#B10DC9` |
+## 3. Skala kolorów (progi z `config/alert_thresholds.json`)
+| Poziom | Kolor | HEX | Burza | Tornado | Pozostałe |
+|--------|-------|-----|-------|---------|-----------|
+| GREEN | zielony | `#2ECC40` | 0–16% | 0–10% | 0–30% |
+| YELLOW | żółty | `#FFDC00` | 16–60% | 10–30% | 30–60% |
+| ORANGE | pomarańczowy | `#FF851B` | 60–80% | 30–50% | 60–80% |
+| RED | czerwony | `#FF4136` | 80–100% | 50–100% | 80–100% |
 
 ## 4. Miara DAX — poziom alertu (gdyby liczyć po stronie Power BI)
 ```DAX
 AlertLevel =
 VAR p = SELECTEDVALUE(vw_CurrentPredictions[Probability_Pct])
 VAR cat = SELECTEDVALUE(vw_CurrentPredictions[CategoryName])
-VAR y = IF(cat = "Tornado/Trąba powietrzna", 10, 30)
+VAR y = SWITCH(cat, "Tornado/Traba powietrzna", 10, "Burza", 16, 30)
 VAR o = IF(cat = "Tornado/Trąba powietrzna", 30, 60)
 VAR r = IF(cat = "Tornado/Trąba powietrzna", 50, 80)
 RETURN SWITCH(TRUE(), p>=r,"RED", p>=o,"ORANGE", p>=y,"YELLOW", "GREEN")
