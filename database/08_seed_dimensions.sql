@@ -18,15 +18,15 @@ INSERT INTO dw.Dim_Kategorie_Zjawisk
 VALUES
     (1, N'Intensywny deszcz',       'Heavy Rain',       30, 60, 80, '%', 1),
     (2, N'Grad',                     'Hail',             30, 60, 80, '%', 2),
-    (3, N'Burza',                    'Thunderstorm',     16, 60, 80, '%', 3),
+    (3, N'Burza',                    'Thunderstorm',     16, 40, 60, '%', 3),
     (4, N'Huragan/Porywisty wiatr',  'Hurricane Wind',   30, 60, 80, '%', 4),
     (5, N'Tornado/Traba powietrzna', 'Tornado',          10, 30, 50, '%', 5);
 GO
 
--- Bazy utworzone wczesniej: prog zolty burzy 30 -> 16 (jak w config/alert_thresholds.json).
--- Warunek na stara wartosc domyslna nie rusza progow zmienionych recznie.
-UPDATE dw.Dim_Kategorie_Zjawisk SET ThresholdYellow = 16
-WHERE CategoryID = 3 AND ThresholdYellow = 30;
+-- Bazy utworzone wczesniej: progi burzy 30/60/80 -> 16/40/60 (jak w config/alert_thresholds.json).
+-- Warunek na dawne wartosci domyslne nie rusza progow zmienionych recznie.
+UPDATE dw.Dim_Kategorie_Zjawisk SET ThresholdYellow = 16, ThresholdOrange = 40, ThresholdRed = 60
+WHERE CategoryID = 3 AND ThresholdYellow IN (16, 30) AND ThresholdOrange = 60 AND ThresholdRed = 80;
 GO
 
 -- ---- Siatka: ~50 glownych miast Polski ----

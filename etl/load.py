@@ -18,7 +18,7 @@ from db import ensure_time_key, round_to_15min
 DEFAULT_MODEL_VERSION = "v1"
 _THRESHOLDS_PATH = Path(__file__).resolve().parent.parent / "config" / "alert_thresholds.json"
 _DEFAULT_THRESH: dict[int, tuple[int, int, int]] = {
-    1: (30, 60, 80), 2: (30, 60, 80), 3: (16, 60, 80),
+    1: (30, 60, 80), 2: (30, 60, 80), 3: (16, 40, 60),
     4: (30, 60, 80), 5: (10, 30, 50),
 }
 

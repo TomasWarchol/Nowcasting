@@ -376,7 +376,7 @@ Jedynym źródłem prawdy dla progów alertów jest plik `config/alert_threshold
 
 | Kategoria | `GREEN` (brak) | `YELLOW` (niskie) | `ORANGE` (wysokie) | `RED` (bardzo wysokie) |
 |---|---|---|---|---|
-| Burza | `< 16%` | `16% – 59.9%` | `60% – 79.9%` | `>= 80%` |
+| Burza | `< 16%` | `16% – 39.9%` | `40% – 59.9%` | `>= 60%` |
 | Intensywny deszcz, Grad, Porywisty wiatr | `< 30%` | `30% – 59.9%` | `60% – 79.9%` | `>= 80%` |
 | Tornado / Trąba powietrzna | `< 10%` | `10% – 29.9%` | `30% – 49.9%` | `>= 50%` |
 
@@ -390,7 +390,15 @@ Jedynym źródłem prawdy dla progów alertów jest plik `config/alert_threshold
 | Grad (37) | 30% | 0% / 0% | 0% / 0% | Żaden próg nie pomaga; zdarzeń jest za mało, by nauczyć model. |
 | Tornado (0) | 10% | — | — | Brak zdarzeń w danych; progu nie da się sprawdzić. |
 
-Próg żółty zmienia mapę i metryki, ale nie powiadomienia, które zaczynają się od poziomu pomarańczowego. Dla burzy 60% `v2_real` przekracza bardzo rzadko: 22 godziny w roku na 10 stacjach, 2% zdarzeń.
+Próg żółty zmienia mapę i metryki; powiadomienia zaczynają się od poziomu pomarańczowego. Dla burzy pomarańczowy (40%) i czerwony (60%) są niższe niż dla innych zjawisk, bo `v2_real` rzadko daje burzy wyższe prawdopodobieństwo (godziny łącznie na 10 stacjach w ciągu roku):
+
+| Burza | `v2_real`: godziny / trafne | `v1`: godziny / trafne |
+|---|---:|---:|
+| od 40% (pomarańczowy) | 86 / 62% | 107 / 24% |
+| od 60% (czerwony) | 22 / 82% | 20 / 35% |
+| od 80% (dawny czerwony) | 3 / 67% | 2 / 0% |
+
+Progi dobrano pod `v2_real`. Przy domyślnym `v1` trafne jest tylko co czwarte powiadomienie o burzy.
 
 Moduł `etl/notifier.py` reaguje na alerty `+0h` o poziomie co najmniej `min_level` (domyślnie `ORANGE` i `RED`). Aby uniknąć wielokrotnego wysyłania tego samego komunikatu w kolejnych 15-minutowych cyklach, sprawdzana jest tabela `dw.Alert_NotificationLog` — ponowne powiadomienie dla tej samej trójki `(LocationID, CategoryID, AlertLevel)` jest blokowane przez `cooldown_minutes = 60` min.
 
@@ -610,7 +618,7 @@ Osoba odpowiedzialna za utrzymanie systemu realizuje następujące czynności op
 | **0.1.0** | 2026 | Projekt koncepcyjny hurtowni danych (DSA + schemat gwiazdy DW), skrypty bazowe SQL `01..10`, siatka 50 miast, bazowy model ML `v1` (`+0h`, `+1h`). |
 | **0.5.0** | 2026 | Rozszerzenie horyzontów do `+0h..+3h` (migracja `11`), zagęszczenie siatki Polski do 280 punktów, fuzja danych z ~787 stacjami IMGW i parametrami `500/850 hPa` (migracja `12`), interaktywny dashboard Leaflet z SHAP i warstwą opadów NWP. |
 | **1.0.0** | 08.12.2026 | Pełna wersja systemu: weryfikacja online i powiadomienia z histerezą (migracja `13`), potok treningowy `v2_real` na danych IMGW + Open-Meteo 2024, przełączanie modeli w locie, środowisko Docker Compose, launcher `start.py` oraz kompletny zestaw testów `pytest`. |
-| **1.1.0** | 25.12.2026 | Audyt i poprawki: koniec losowych danych przy awarii API (cache prognozy), oznaczanie danych demo (migracja `14`), blokada równoległych cykli, czas lokalny niezależny od strefy kontenera, `/ready` zależne od modelu, automatyczny trening w Dockerze, `v2_real` na osi UTC, CI. Próg żółty burzy 30% → 16%. |
+| **1.1.0** | 25.12.2026 | Audyt i poprawki: koniec losowych danych przy awarii API (cache prognozy), oznaczanie danych demo (migracja `14`), blokada równoległych cykli, czas lokalny niezależny od strefy kontenera, `/ready` zależne od modelu, automatyczny trening w Dockerze, `v2_real` na osi UTC, CI. Progi burzy 30/60/80% → 16/40/60%. |
 
 ### 12.3. Planowane rozszerzenia
 - Zasilenie zbioru treningowego potwierdzonymi raportami **ESWD** (szczególnie dla rzadkich zjawisk typu grad i tornado) oraz wdrożenie automatycznego harmonogramu okresowego retreningu modelu.

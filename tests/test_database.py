@@ -31,7 +31,7 @@ def test_reference_data_seeded(engine):
 def test_alert_level_function(engine):
     with engine.begin() as conn:
         burza_red = conn.execute(text("SELECT dw.fn_AlertLevel(3, 85.0)")).scalar()
-        burza_yellow = conn.execute(text("SELECT dw.fn_AlertLevel(3, 45.0)")).scalar()
+        burza_yellow = conn.execute(text("SELECT dw.fn_AlertLevel(3, 20.0)")).scalar()
         tornado_orange = conn.execute(text("SELECT dw.fn_AlertLevel(5, 35.0)")).scalar()
         green = conn.execute(text("SELECT dw.fn_AlertLevel(1, 5.0)")).scalar()
     assert (burza_red, burza_yellow, tornado_orange, green) == ("RED", "YELLOW", "ORANGE", "GREEN")
