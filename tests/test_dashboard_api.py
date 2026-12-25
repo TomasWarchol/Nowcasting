@@ -244,28 +244,26 @@ def test_ready_on_real_database(client, engine):
     assert body["active_locations"] >= 200
 
 
-def test_expired_warnings_are_hidden(client, engine):
+def test_expired_warnings_are_hidden(client, tx_engine, monkeypatch):
+    monkeypatch.setattr(dash, "engine", lambda: tx_engine)
     now = db.now_local()
     sql = text("""INSERT INTO dw.Fact_Ostrzezenia_IMGW (ExternalID, EventName, SeverityLevel, ValidFrom, ValidTo)
                   VALUES (:id, 'Test', 1, :vf, :vt)""")
-    with engine.begin() as conn:
+    with tx_engine.begin() as conn:
         conn.execute(sql, [
             {"id": "pytest-stare", "vf": now - timedelta(hours=9), "vt": now - timedelta(minutes=5)},
             {"id": "pytest-wazne", "vf": now - timedelta(hours=1), "vt": now + timedelta(minutes=5)},
         ])
-    try:
-        body = client.get("/api/imgw_warnings").json()
-    finally:
-        with engine.begin() as conn:
-            conn.execute(text("DELETE FROM dw.Fact_Ostrzezenia_IMGW WHERE ExternalID LIKE 'pytest-%'"))
+    body = client.get("/api/imgw_warnings").json()
     ids = {w["id"] for w in body["warnings"]}
     assert "pytest-wazne" in ids and "pytest-stare" not in ids
     assert body["known"] is True and body["fetched_age_minutes"] < 5
 
 
-def test_synthetic_cycle_is_labelled_demo(client, engine, model_artifact, monkeypatch):
+def test_synthetic_cycle_is_labelled_demo(client, tx_engine, model_artifact, monkeypatch):
     from run_pipeline import run_cycle
-    run_cycle(engine, synthetic=True, use_api=False, do_cleanup=False, package_name="pytest")
+    monkeypatch.setattr(dash, "engine", lambda: tx_engine)   # wycofywane: demo nie zostaje na mapie uzytkownika
+    run_cycle(tx_engine, synthetic=True, use_api=False, do_cleanup=False, package_name="pytest")
 
     body = client.get("/api/predictions").json()
     assert body["data_source"] == "SYNTHETIC"

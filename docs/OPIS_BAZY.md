@@ -39,9 +39,9 @@ Baza ma **dwa schematy**:
 ### Tabele wymiarów (Dim — „gdzie / co / kiedy")
 | Wymiar | Opis | Klucz główny | Cechy szczególne |
 |---|---|---|---|
-| `Dim_Lokalizacja` | 50 miast/punktów siatki nad Polską | `LocationID` | typ przestrzenny **GEOGRAPHY** + indeks przestrzenny |
+| `Dim_Lokalizacja` | 238 lokalizacji nad Polską (212 miast, 26 punktów siatki) | `LocationID` | typ przestrzenny **GEOGRAPHY** + indeks przestrzenny |
 | `Dim_Kategorie_Zjawisk` | 5 rodzajów zjawisk + progi alertów (Y/O/R) | `CategoryID` | dane referencyjne (słownik) |
-| `Dim_Czas` | wymiar czasu, granulacja 15 min (35 040 wierszy) | `TimeKey` | rok, miesiąc, godzina, kwartał, pora roku, weekend |
+| `Dim_Czas` | wymiar czasu, granulacja 15 min (od 2026-01-01 do końca następnego roku), czas lokalny Europe/Warsaw | `TimeKey` | rok, miesiąc, godzina, kwartał, pora roku, weekend |
 
 ### Tabele faktów (Fact — „pomiary / zdarzenia / predykcje")
 | Fakt | Opis | Ziarno (grain) | Powiązania (FK) |
@@ -50,7 +50,8 @@ Baza ma **dwa schematy**:
 | `Fact_Predykcje_Modelu` | **główna** — prawdopodobieństwa zjawisk + poziom alertu | lokalizacja × kategoria × czas × horyzont | Lokalizacja, Kategorie, Czas |
 | `Fact_Zjawiska_Historyczne` | historyczne obserwowane zjawiska (ground truth) | zdarzenie: lokalizacja × kategoria × czas | Lokalizacja, Kategorie, Czas |
 
-### Tabela pomocnicza
+### Tabele pomocnicze
+- `Fact_Ostrzezenia_IMGW` — aktualne oficjalne ostrzeżenia IMGW; `Alert_NotificationLog` — wysłane powiadomienia (histereza 60 min).
 - `ETL_AuditLog` — **audyt ETL**: co cykl zapisuje ile rekordów pobrano/przetworzono/załadowano,
   status (Running/Success/Failed), czas trwania i ewentualny błąd.
 
@@ -134,6 +135,7 @@ erDiagram
 - **Integralność referencyjna** — 10 kluczy obcych (fakty → wymiary).
 - **Indeksy:** przestrzenny (GEOGRAPHY), klastrowane na `TimeKey`, filtrowane (tylko aktywne alerty).
 - **Ograniczenia CHECK:** prawdopodobieństwo 0–100%, dozwolone horyzonty `+0h..+3h`.
+- **Pochodzenie danych** — kolumna `DataSource` (`LIVE` / `SYNTHETIC`) oddziela dane demo od rzeczywistych.
 - **Audyt i retencja** — log ETL + automatyczne czyszczenie stagingu.
 - **Klucz czasowy** `TimeKey` (`YYYYMMDDHHMM`, typ BIGINT) łączy fakty z wymiarem czasu.
 

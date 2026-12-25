@@ -16,7 +16,7 @@ warstwy w Power BI — korzysta z **tych samych widoków SQL**, które już istn
 |---------|-----------------|------|
 | Mapa heatmap | **Azure Map / Filled Map** | Latitude, Longitude, `Probability_Pct` (nasycenie), filtr po `AlertLevel` |
 | Filtr zjawiska | Slicer | `CategoryName` |
-| Filtr horyzontu | Slicer | `ForecastPeriod` (+0h / +1h) |
+| Filtr horyzontu | Slicer | `ForecastPeriod` (+0h .. +3h) |
 | KPI: liczba ostrzeżeń | Card | `COUNT` wierszy z `AlertLevel <> 'GREEN'` |
 | KPI: maks. prawdopodobieństwo | Card | `MAX(Probability_Pct)` |
 | Tabela ostrzeżeń | Table | Region, Zjawisko, P(%), AlertLevel (sort po AlertLevel) |

@@ -44,7 +44,7 @@ jobs:
         run: docker compose run --rm db_init
       - name: Testy (pominiety test = blad)
         run: >
-          docker compose run --rm --no-deps -v "$PWD:/repo:ro" -w /repo
+          docker compose run --rm --no-deps -v "$PWD:/repo" -w /repo
           -e NOWCASTING_TEST_STRICT=1 -e PYTHONDONTWRITEBYTECODE=1 etl_worker
           sh -c "pip install -q --root-user-action=ignore pytest pandas && python -m pytest -p no:cacheprovider -rs"
       - name: Logi
